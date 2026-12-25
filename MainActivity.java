@@ -1,12 +1,3 @@
-
-Рекомендуем приложение Gmail
-Надежно, быстро и удобно
-Открыть
-(без темы)
-A
-Artem Ahmetov
-кому: я
-5 часов назадПодробнее...
 package com.aura.ai;
 
 import android.Manifest;
