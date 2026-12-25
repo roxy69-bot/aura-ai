@@ -1,3 +1,11 @@
+Рекомендуем приложение Gmail
+Надежно, быстро и удобно
+Открыть
+(без темы)
+A
+Artem Ahmetov
+кому: я
+4 часа назадПодробнее...
 #!/bin/bash
 set -e
 ROOT="$(pwd)"
@@ -13,6 +21,21 @@ cp model.tflite app/src/main/assets/model.tflite
 cp MainActivity.java app/src/main/java/com/aura/ai/MainActivity.java
 cp index.html app/src/main/assets/index.html
 
+# Vosk ru model into assets (if not already)
+if [ ! -d app/src/main/assets/vosk-ru/am ]; then
+mkdir -p app/src/main/assets/vosk-ru
+curl -fL --retry 3 -A "Mozilla/5.0" -o /tmp/vosk-ru.zip "https://alphacephei.com/vosk/models/vosk-model-small-ru-0.22.zip" || true
+if [ -s /tmp/vosk-ru.zip ]; then
+rm -rf /tmp/vosk-ru-ext
+mkdir -p /tmp/vosk-ru-ext
+unzip -q -o /tmp/vosk-ru.zip -d /tmp/vosk-ru-ext || true
+if [ -d /tmp/vosk-ru-ext/vosk-model-small-ru-0.22 ]; then
+cp -r /tmp/vosk-ru-ext/vosk-model-small-ru-0.22/* app/src/main/assets/vosk-ru/ || true
+fi
+fi
+fi
+
+# Wllama
 mkdir -p /tmp/wll
 cd /tmp/wll
 npm pack @wllama/wllama
@@ -25,20 +48,16 @@ else
 cp -r /tmp/wll/package/dist app/src/main/assets/wllama/esm
 fi
 
+# Icon
 cat > app/src/main/res/drawable/ic_aura_bg.xml << 'EOF'
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
 xmlns:aapt="http://schemas.android.com/aapt"
-android:width="108dp"
-android:height="108dp"
-android:viewportWidth="108"
-android:viewportHeight="108">
+android:width="108dp" android:height="108dp"
+android:viewportWidth="108" android:viewportHeight="108">
 <path android:pathData="M0,0 H108 V108 H0 Z">
 <aapt:attr name="android:fillColor">
-<gradient
-android:startX="0" android:startY="0"
-android:endX="108" android:endY="108"
-android:type="linear">
+<gradient android:startX="0" android:startY="0" android:endX="108" android:endY="108" android:type="linear">
 <item android:color="#FF7B2CBF" android:offset="0.0"/>
 <item android:color="#FFA855F7" android:offset="0.55"/>
 <item android:color="#FFD946EF" android:offset="1.0"/>
@@ -51,10 +70,8 @@ EOF
 cat > app/src/main/res/drawable/ic_aura_fg.xml << 'EOF'
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-android:width="108dp"
-android:height="108dp"
-android:viewportWidth="108"
-android:viewportHeight="108">
+android:width="108dp" android:height="108dp"
+android:viewportWidth="108" android:viewportHeight="108">
 <path android:fillColor="#FFFFFFFF"
 android:pathData="M54,24 Q56,50 80,54 Q56,58 54,84 Q52,58 28,54 Q52,50 54,24 Z"/>
 <path android:fillColor="#CCFFFFFF"
@@ -74,16 +91,11 @@ cat > app/src/main/res/mipmap-anydpi/ic_launcher.xml << 'EOF'
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
 xmlns:aapt="http://schemas.android.com/aapt"
-android:width="108dp"
-android:height="108dp"
-android:viewportWidth="108"
-android:viewportHeight="108">
+android:width="108dp" android:height="108dp"
+android:viewportWidth="108" android:viewportHeight="108">
 <path android:pathData="M34,10 H74 A24,24 0 0 1 98,34 V74 A24,24 0 0 1 74,98 H34 A24,24 0 0 1 10,74 V34 A24,24 0 0 1 34,10 Z">
 <aapt:attr name="android:fillColor">
-<gradient
-android:startX="10" android:startY="10"
-android:endX="98" android:endY="98"
-android:type="linear">
+<gradient android:startX="10" android:startY="10" android:endX="98" android:endY="98" android:type="linear">
 <item android:color="#FF7B2CBF" android:offset="0.0"/>
 <item android:color="#FFA855F7" android:offset="0.55"/>
 <item android:color="#FFD946EF" android:offset="1.0"/>
@@ -98,6 +110,7 @@ android:pathData="M76,26 Q77,33 84,34 Q77,35 76,42 Q75,35 68,34 Q75,33 76,26 Z"/
 EOF
 
 wc -l MainActivity.java index.html build.sh
+ls -la app/src/main/assets/vosk-ru || true
 
 set +e
 gradle :app:assembleDebug > /tmp/build.log 2>&1
