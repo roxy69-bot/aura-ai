@@ -2,6 +2,7 @@
 set -e
 ROOT="$(pwd)"
 mkdir -p app/src/main/java/com/aura/ai app/src/main/assets
+mkdir -p app/src/main/res/drawable app/src/main/res/mipmap-anydpi app/src/main/res/mipmap-anydpi-v26
 
 OWNER="${GITHUB_REPOSITORY_OWNER:-roxy69-bot}"
 if [ ! -f model.tflite ]; then
@@ -24,8 +25,79 @@ else
 cp -r /tmp/wll/package/dist app/src/main/assets/wllama/esm
 fi
 
+cat > app/src/main/res/drawable/ic_aura_bg.xml << 'EOF'
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+xmlns:aapt="http://schemas.android.com/aapt"
+android:width="108dp"
+android:height="108dp"
+android:viewportWidth="108"
+android:viewportHeight="108">
+<path android:pathData="M0,0 H108 V108 H0 Z">
+<aapt:attr name="android:fillColor">
+<gradient
+android:startX="0" android:startY="0"
+android:endX="108" android:endY="108"
+android:type="linear">
+<item android:color="#FF7B2CBF" android:offset="0.0"/>
+<item android:color="#FFA855F7" android:offset="0.55"/>
+<item android:color="#FFD946EF" android:offset="1.0"/>
+</gradient>
+</aapt:attr>
+</path>
+</vector>
+EOF
+
+cat > app/src/main/res/drawable/ic_aura_fg.xml << 'EOF'
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+android:width="108dp"
+android:height="108dp"
+android:viewportWidth="108"
+android:viewportHeight="108">
+<path android:fillColor="#FFFFFFFF"
+android:pathData="M54,24 Q56,50 80,54 Q56,58 54,84 Q52,58 28,54 Q52,50 54,24 Z"/>
+<path android:fillColor="#CCFFFFFF"
+android:pathData="M75,25 Q76,31 82,32 Q76,33 75,39 Q74,33 68,32 Q74,31 75,25 Z"/>
+</vector>
+EOF
+
+cat > app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml << 'EOF'
+<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+<background android:drawable="@drawable/ic_aura_bg"/>
+<foreground android:drawable="@drawable/ic_aura_fg"/>
+</adaptive-icon>
+EOF
+
+cat > app/src/main/res/mipmap-anydpi/ic_launcher.xml << 'EOF'
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+xmlns:aapt="http://schemas.android.com/aapt"
+android:width="108dp"
+android:height="108dp"
+android:viewportWidth="108"
+android:viewportHeight="108">
+<path android:pathData="M34,10 H74 A24,24 0 0 1 98,34 V74 A24,24 0 0 1 74,98 H34 A24,24 0 0 1 10,74 V34 A24,24 0 0 1 34,10 Z">
+<aapt:attr name="android:fillColor">
+<gradient
+android:startX="10" android:startY="10"
+android:endX="98" android:endY="98"
+android:type="linear">
+<item android:color="#FF7B2CBF" android:offset="0.0"/>
+<item android:color="#FFA855F7" android:offset="0.55"/>
+<item android:color="#FFD946EF" android:offset="1.0"/>
+</gradient>
+</aapt:attr>
+</path>
+<path android:fillColor="#FFFFFFFF"
+android:pathData="M54,26 Q56,48 82,54 Q56,60 54,82 Q52,60 26,54 Q52,48 54,26 Z"/>
+<path android:fillColor="#CCFFFFFF"
+android:pathData="M76,26 Q77,33 84,34 Q77,35 76,42 Q75,35 68,34 Q75,33 76,26 Z"/>
+</vector>
+EOF
+
 wc -l MainActivity.java index.html build.sh
-tail -n 3 MainActivity.java
 
 set +e
 gradle :app:assembleDebug > /tmp/build.log 2>&1
