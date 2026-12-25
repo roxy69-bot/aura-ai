@@ -14,7 +14,9 @@ import android.provider.MediaStore;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.Voice;
 import android.util.Base64;
+import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
+import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
@@ -79,6 +81,8 @@ private static final String ORIGIN = "https://aura.local/";
 @Override
 protected void onCreate(Bundle b) {
 super.onCreate(b);
+getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+
 try {
 MasterKey mk = new MasterKey.Builder(this)
 .setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build();
@@ -91,16 +95,23 @@ prefs = null;
 
 web = new WebView(this);
 setContentView(web);
+web.setFocusable(true);
+web.setFocusableInTouchMode(true);
+web.requestFocus();
 web.setBackgroundColor(0xFF09070F);
 
 WebSettings ws = web.getSettings();
 ws.setJavaScriptEnabled(true);
 ws.setDomStorageEnabled(true);
 ws.setDatabaseEnabled(true);
+ws.setCacheMode(WebSettings.LOAD_NO_CACHE);
 ws.setAllowFileAccess(false);
 ws.setAllowContentAccess(true);
 ws.setMediaPlaybackRequiresUserGesture(false);
 ws.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+
+web.setWebChromeClient(new WebChromeClient());
+web.clearCache(true);
 
 web.addJavascriptInterface(new Bridge(), "Aura");
 web.setWebViewClient(new WebViewClient() {
@@ -115,6 +126,9 @@ try {
 InputStream is = getAssets().open(asset);
 Map<String, String> h = new HashMap<>();
 h.put("Access-Control-Allow-Origin", "*");
+h.put("Cache-Control", "no-cache, no-store, must-revalidate");
+h.put("Pragma", "no-cache");
+h.put("Expires", "0");
 return new WebResourceResponse(mime(asset), "utf-8", 200, "OK", h, is);
 } catch (IOException e) {
 Map<String, String> h = new HashMap<>();
@@ -182,15 +196,8 @@ return prefs != null ? prefs.getString(k, def) : def;
 }
 
 public class Bridge {
-@JavascriptInterface
-public void saveSecret(String k, String v) {
-if (prefs != null) prefs.edit().putString(k, v).apply();
-}
-
-@JavascriptInterface
-public String getSecret(String k) {
-return prefs != null ? prefs.getString(k, "") : "";
-}
+@JavascriptInterface public void saveSecret(String k, String v) { if (prefs != null) prefs.edit().putString(k, v).apply(); }
+@JavascriptInterface public String getSecret(String k) { return prefs != null ? prefs.getString(k, "") : ""; }
 
 @JavascriptInterface
 public void pickImage() {
@@ -201,61 +208,21 @@ startActivityForResult(i, REQ_PICK);
 });
 }
 
-@JavascriptInterface
-public void startVoice() {
-runOnUiThread(() -> startVoiceInternal());
-}
+@JavascriptInterface public void startVoice() { runOnUiThread(() -> startVoiceInternal()); }
+@JavascriptInterface public void stopVoice() { runOnUiThread(() -> stopVoiceInternal()); }
+@JavascriptInterface public void speak(String text) { runOnUiThread(() -> speakInternal(text)); }
+@JavascriptInterface public void speakStop() { runOnUiThread(() -> { if (tts != null) tts.stop(); }); }
 
-@JavascriptInterface
-public void stopVoice() {
-runOnUiThread(() -> stopVoiceInternal());
-}
-
-@JavascriptInterface
-public void speak(String text) {
-runOnUiThread(() -> speakInternal(text));
-}
-
-@JavascriptInterface
-public void speakStop() {
-runOnUiThread(() -> {
-if (tts != null) tts.stop();
-});
-}
-
-@JavascriptInterface
-public void setVaultLimitMb(int mb) {
-if (prefs != null) prefs.edit().putInt("vault_limit_mb", mb).apply();
-}
-
-@JavascriptInterface
-public int getVaultLimitMb() {
-return prefs != null ? prefs.getInt("vault_limit_mb", 2048) : 2048;
-}
-
-@JavascriptInterface
-public String vaultList() { return vaultListInternal(); }
-
-@JavascriptInterface
-public boolean vaultSave(String name, String content) { return vaultSaveInternal(name, content); }
-
-@JavascriptInterface
-public String vaultRead(String name) { return vaultReadInternal(name); }
-
-@JavascriptInterface
-public boolean vaultDelete(String name) { return vaultDeleteInternal(name); }
-
-@JavascriptInterface
-public String vaultSearch(String q) { return vaultSearchInternal(q); }
-
-@JavascriptInterface
-public void vaultClear() { vaultClearInternal(); }
-
-@JavascriptInterface
-public void clearAll() { runOnUiThread(() -> clearAllInternal()); }
-
-@JavascriptInterface
-public String deviceInfo() { return deviceInfoInternal(); }
+@JavascriptInterface public void setVaultLimitMb(int mb) { if (prefs != null) prefs.edit().putInt("vault_limit_mb", mb).apply(); }
+@JavascriptInterface public int getVaultLimitMb() { return prefs != null ? prefs.getInt("vault_limit_mb", 2048) : 2048; }
+@JavascriptInterface public String vaultList() { return vaultListInternal(); }
+@JavascriptInterface public boolean vaultSave(String name, String content) { return vaultSaveInternal(name, content); }
+@JavascriptInterface public String vaultRead(String name) { return vaultReadInternal(name); }
+@JavascriptInterface public boolean vaultDelete(String name) { return vaultDeleteInternal(name); }
+@JavascriptInterface public String vaultSearch(String q) { return vaultSearchInternal(q); }
+@JavascriptInterface public void vaultClear() { vaultClearInternal(); }
+@JavascriptInterface public void clearAll() { runOnUiThread(() -> clearAllInternal()); }
+@JavascriptInterface public String deviceInfo() { return deviceInfoInternal(); }
 }
 
 @Override
@@ -303,9 +270,7 @@ float[][] output = new float[1][3];
 tflite.run(input, output);
 String[] names = {"Птица", "Кот", "Собака"};
 int best = 0;
-for (int i = 1; i < 3; i++) {
-if (output[0][i] > output[0][best]) best = i;
-}
+for (int i = 1; i < 3; i++) if (output[0][i] > output[0][best]) best = i;
 int conf = Math.round(output[0][best] * 100);
 pushJS("window.onVisionResult(" + JSONObject.quote(names[best]) + "," + conf + ")");
 } catch (Exception e) {
@@ -317,10 +282,7 @@ private void speakInternal(String text) {
 if (tts == null || !ttsReady || text == null || text.trim().isEmpty()) return;
 boolean cyr = false;
 for (char ch : text.toCharArray()) {
-if (ch >= 0x0400 && ch <= 0x04FF) {
-cyr = true;
-break;
-}
+if (ch >= 0x0400 && ch <= 0x04FF) { cyr = true; break; }
 }
 Locale loc = cyr ? new Locale("ru", "RU") : Locale.US;
 try {
@@ -335,8 +297,7 @@ String n = v.getName().toLowerCase(Locale.ROOT);
 if (n.contains("female") || n.contains("ruf") || n.contains("sfl")
 || n.contains("sfg") || n.contains("amy") || n.contains("irina")
 || n.contains("milena")) {
-best = v;
-break;
+best = v; break;
 }
 }
 if (best != null) tts.setVoice(best);
@@ -349,6 +310,7 @@ tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "aura");
 
 private void startVoiceInternal() {
 if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+pushVoiceStatus("loading");
 ActivityCompat.requestPermissions(this, new String[]{Manifest.permission.RECORD_AUDIO}, REQ_MIC);
 return;
 }
@@ -370,16 +332,16 @@ speechService.startListening(new RecognitionListener() {
 @Override public void onPartialResult(String h) { speech(h, false); }
 @Override public void onResult(String h) { speech(h, false); }
 @Override public void onFinalResult(String h) { speech(h, true); }
-@Override public void onError(Exception e) { pushVoiceStatus("error"); }
+@Override public void onError(Exception e) { pushVoiceStatus("error: " + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage())); }
 @Override public void onTimeout() { speech("", true); }
 });
 pushVoiceStatus("listening");
 } catch (Exception e) {
-pushVoiceStatus("error");
+pushVoiceStatus("error: " + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage()));
 }
 });
 } catch (Exception e) {
-pushVoiceStatus("error");
+pushVoiceStatus("error: " + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage()));
 }
 }).start();
 }
@@ -401,17 +363,48 @@ speechService = null;
 }
 }
 
+private void copyAssetDir(String src, File dst) throws IOException {
+String[] list = getAssets().list(src);
+if (list != null && list.length > 0) {
+dst.mkdirs();
+for (String f : list) {
+copyAssetDir(src + "/" + f, new File(dst, f));
+}
+} else {
+File parent = dst.getParentFile();
+if (parent != null) parent.mkdirs();
+try (InputStream in = getAssets().open(src); FileOutputStream out = new FileOutputStream(dst)) {
+byte[] b = new byte[65536];
+int n;
+while ((n = in.read(b)) > 0) out.write(b, 0, n);
+}
+}
+}
+
 private File ensureVosk(String lang) throws Exception {
 File dir = new File(getFilesDir(), "vosk-" + lang);
-if (new File(dir, "conf").exists() || new File(dir, "am").exists()) return dir;
+if (!new File(dir, "am/final.mdl").exists()) {
+try {
+String[] assets = getAssets().list("vosk-" + lang);
+if (assets != null && assets.length > 0) {
+dir.mkdirs();
+copyAssetDir("vosk-" + lang, dir);
+}
+} catch (Exception ignored) {}
+}
+if (new File(dir, "am").exists() || new File(dir, "conf").exists()) return dir;
+
 String url = lang.equals("en")
 ? "https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip"
 : "https://alphacephei.com/vosk/models/vosk-model-small-ru-0.22.zip";
 File zip = new File(getCacheDir(), "vosk-" + lang + ".zip");
 HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+c.setInstanceFollowRedirects(true);
 c.setConnectTimeout(30000);
 c.setReadTimeout(60000);
+c.setRequestProperty("User-Agent", "Mozilla/5.0");
 c.connect();
+if (c.getResponseCode() >= 400) throw new IOException("HTTP " + c.getResponseCode());
 try (InputStream in = c.getInputStream(); FileOutputStream out = new FileOutputStream(zip)) {
 byte[] b = new byte[65536];
 int n;
@@ -426,10 +419,7 @@ int idx = name.indexOf('/');
 if (idx >= 0) name = name.substring(idx + 1);
 if (name.isEmpty()) continue;
 File f = new File(dir, name);
-if (e.isDirectory()) {
-f.mkdirs();
-continue;
-}
+if (e.isDirectory()) { f.mkdirs(); continue; }
 File parent = f.getParentFile();
 if (parent != null) parent.mkdirs();
 try (FileOutputStream out = new FileOutputStream(f)) {
@@ -446,8 +436,12 @@ return dir;
 @Override
 public void onRequestPermissionsResult(int req, String[] perms, int[] grants) {
 super.onRequestPermissionsResult(req, perms, grants);
-if (req == REQ_MIC && grants.length > 0 && grants[0] == PackageManager.PERMISSION_GRANTED) {
+if (req == REQ_MIC) {
+if (grants.length > 0 && grants[0] == PackageManager.PERMISSION_GRANTED) {
 startVoiceInternal();
+} else {
+pushVoiceStatus("error: Нет разрешения на микрофон");
+}
 }
 }
 
@@ -620,24 +614,12 @@ return "{}";
 
 @Override
 public void onBackPressed() {
-if (web != null && web.canGoBack()) {
-web.goBack();
-} else {
-super.onBackPressed();
-}
+if (web != null && web.canGoBack()) web.goBack();
+else super.onBackPressed();
 }
 
-@Override
-protected void onPause() {
-if (web != null) web.onPause();
-super.onPause();
-}
-
-@Override
-protected void onResume() {
-super.onResume();
-if (web != null) web.onResume();
-}
+@Override protected void onPause() { if (web != null) web.onPause(); super.onPause(); }
+@Override protected void onResume() { super.onResume(); if (web != null) web.onResume(); }
 
 @Override
 protected void onDestroy() {
