@@ -109,4 +109,4 @@ android:hardwareAccelerated="true">
 </activity>
 </application>
 </manifest>
-EOF
+gradle :app:assembleDebug
