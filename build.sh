@@ -13,18 +13,24 @@ mkdir -p app/src/main/java/com/aura/ai app/src/main/assets
 mkdir -p app/src/main/res/drawable app/src/main/res/mipmap-anydpi app/src/main/res/mipmap-anydpi-v26
 
 OWNER="${GITHUB_REPOSITORY_OWNER:-roxy69-bot}"
+
 if [ ! -f model.tflite ]; then
-curl -fL -o model.tflite "https://raw.githubusercontent.com/${OWNER}/my-ai-app/main/model.tflite"
+curl -fL --retry 6 --retry-delay 3 --retry-all-errors -A "Mozilla/5.0" \
+-o model.tflite "https://raw.githubusercontent.com/${OWNER}/my-ai-app/main/model.tflite" || \
+curl -fL --retry 6 --retry-delay 3 --retry-all-errors -A "Mozilla/5.0" \
+-o model.tflite "https://github.com/${OWNER}/my-ai-app/raw/main/model.tflite"
 fi
 
 cp model.tflite app/src/main/assets/model.tflite
 cp MainActivity.java app/src/main/java/com/aura/ai/MainActivity.java
 cp index.html app/src/main/assets/index.html
 
-# Vosk ru model into assets (if not already)
+# Vosk ru model into APK assets
 if [ ! -d app/src/main/assets/vosk-ru/am ]; then
 mkdir -p app/src/main/assets/vosk-ru
-curl -fL --retry 3 -A "Mozilla/5.0" -o /tmp/vosk-ru.zip "https://alphacephei.com/vosk/models/vosk-model-small-ru-0.22.zip" || true
+rm -f /tmp/vosk-ru.zip
+curl -fL --retry 6 --retry-delay 3 --retry-all-errors -A "Mozilla/5.0" \
+-o /tmp/vosk-ru.zip "https://alphacephei.com/vosk/models/vosk-model-small-ru-0.22.zip" || true
 if [ -s /tmp/vosk-ru.zip ]; then
 rm -rf /tmp/vosk-ru-ext
 mkdir -p /tmp/vosk-ru-ext
@@ -48,7 +54,7 @@ else
 cp -r /tmp/wll/package/dist app/src/main/assets/wllama/esm
 fi
 
-# Icon
+# Icons
 cat > app/src/main/res/drawable/ic_aura_bg.xml << 'EOF'
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
