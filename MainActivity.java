@@ -71,7 +71,7 @@ private volatile boolean ttsReady = false;
 private SpeechService speechService;
 private Model voskModel;
 private String voskLang = "";
-private EncryptedSharedPreferences prefs;
+private android.content.SharedPreferences prefs;
 private static final int REQ_PICK = 100;
 private static final int REQ_MIC = 101;
 private static final String ORIGIN = "https://aura.local/";
