@@ -399,7 +399,7 @@ startActivityForResult(i, REQ_PICK);
 private void downloadModelInternal() {
 File part = new File(getFilesDir(), "qwen.part");
 try {
-long free = new File(getFilesDir()).getUsableSpace();
+long free = getFilesDir().getUsableSpace();
 if (free < 500L * 1024L * 1024L) {
 pushJS("window.onModelDone(false," + JSONObject.quote("Недостаточно места (~400 МБ)") + ")");
 return;
