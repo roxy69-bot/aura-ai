@@ -14,33 +14,35 @@ Artem Ahmetov
 <title>Aura AI</title>
 <style>
 :root[data-theme="dark"]{
---bg:#09070F; --bg2:#140C24; --glass:rgba(22,16,36,.72); --glass2:rgba(16,11,28,.92);
+--bg:#09070F; --bg2:#140C24; --glass:rgba(22,16,36,.78); --glass2:rgba(16,11,28,.95);
 --border:rgba(255,255,255,.12); --border2:rgba(168,85,247,.45); --text:#F5F0FF; --muted:#A69BB8;
 --accent:#A855F7; --accent2:#D946EF; --soft:rgba(168,85,247,.18);
---user:linear-gradient(135deg,#7B2CBF,#A855F7); --ai:rgba(255,255,255,.06);
---nav:rgba(15,10,25,.92); --input:rgba(255,255,255,.08); --danger:#FF6B81;
+--user:linear-gradient(135deg,#7B2CBF,#A855F7); --ai:rgba(255,255,255,.07);
+--nav:rgba(15,10,25,.95); --input:rgba(255,255,255,.08); --danger:#FF6B81;
 --b1:#7B2CBF; --b2:#C77DFF; --b3:#D946EF;
 }
 :root[data-theme="light"]{
---bg:#FDECE8; --bg2:#FFE4DC; --glass:rgba(255,255,255,.8); --glass2:rgba(255,255,255,.96);
+--bg:#FDECE8; --bg2:#FFE4DC; --glass:rgba(255,255,255,.85); --glass2:rgba(255,255,255,.97);
 --border:rgba(217,167,160,.38); --border2:rgba(184,92,122,.45); --text:#2A1B20; --muted:#7A6067;
 --accent:#B85C7A; --accent2:#E89CAE; --soft:rgba(184,92,122,.14);
---user:linear-gradient(135deg,#B85C7A,#E89CAE); --ai:rgba(255,255,255,.78);
---nav:rgba(255,245,242,.94); --input:rgba(255,255,255,.88); --danger:#C0394B;
+--user:linear-gradient(135deg,#B85C7A,#E89CAE); --ai:rgba(255,255,255,.82);
+--nav:rgba(255,245,242,.96); --input:rgba(255,255,255,.9); --danger:#C0394B;
 --b1:#FFFFFF; --b2:#FFD6CC; --b3:#FFC2B5;
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;padding:0;height:100%;width:100%;overflow:hidden;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;overscroll-behavior:none}
-#bg{position:fixed;inset:0;z-index:0;overflow:hidden;background:linear-gradient(160deg,var(--bg),var(--bg2))}
-.blob{position:absolute;border-radius:50%;filter:blur(70px);opacity:.55;animation:drift 18s ease-in-out infinite alternate}
-.b1{width:70vw;height:55vh;left:-15vw;top:5vh;background:var(--b1)}
-.b2{width:80vw;height:45vh;left:10vw;bottom:-5vh;background:var(--b2);animation-duration:22s}
-.b3{width:55vw;height:55vh;right:-20vw;top:35vh;background:var(--b3);opacity:.35;animation-duration:26s}
-@keyframes drift{0%{transform:translate3d(0,0,0) scale(1)}100%{transform:translate3d(4vw,-4vh,0) scale(1.12)}}
+#bg{
+position:fixed;inset:0;z-index:0;
+background:
+radial-gradient(65vw 55vh at 12% 18%, var(--b1) 0%, transparent 62%),
+radial-gradient(75vw 50vh at 55% 96%, var(--b2) 0%, transparent 62%),
+radial-gradient(55vw 55vh at 96% 50%, var(--b3) 0%, transparent 62%),
+linear-gradient(160deg,var(--bg),var(--bg2));
+}
 #app{position:fixed;inset:0;z-index:1;display:flex;flex-direction:column;height:100%}
 header{flex:0 0 auto;padding:calc(10px + env(safe-area-inset-top)) 16px 8px;display:flex;align-items:center;justify-content:space-between;gap:10px}
 .brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:20px}
-.logo{width:34px;height:34px;border-radius:14px;background:linear-gradient(135deg,var(--accent),var(--accent2));display:flex;align-items:center;justify-content:center;box-shadow:0 0 22px var(--soft)}
+.logo{width:34px;height:34px;border-radius:14px;background:linear-gradient(135deg,var(--accent),var(--accent2));display:flex;align-items:center;justify-content:center}
 .pill{font-size:11px;padding:6px 10px;border-radius:999px;background:var(--glass);border:1px solid var(--border);color:var(--muted);max-width:55vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 main{flex:1 1 auto;min-height:0;position:relative;overflow:hidden}
 .tab{position:absolute;inset:0;display:none;flex-direction:column;overflow:hidden}
@@ -55,12 +57,12 @@ main{flex:1 1 auto;min-height:0;position:relative;overflow:hidden}
 .msg .act{background:none;border:none;color:var(--accent);font-size:14px;padding:0 2px;cursor:pointer}
 #chat-bottom{flex:0 0 auto;padding:4px 10px 8px;background:linear-gradient(transparent,var(--bg) 35%)}
 .voice-status{font-size:12px;color:var(--accent);padding:0 4px 4px;min-height:16px}
-.composer{display:flex;align-items:flex-end;gap:6px;background:var(--glass2);border:1px solid var(--border);border-radius:26px;padding:6px 8px;box-shadow:0 6px 24px rgba(0,0,0,.18)}
+.composer{display:flex;align-items:flex-end;gap:6px;background:var(--glass2);border:1px solid var(--border);border-radius:26px;padding:6px 8px}
 .icon-btn{width:40px;height:40px;border-radius:50%;border:1px solid var(--border);background:var(--glass);color:var(--text);font-size:18px;display:flex;align-items:center;justify-content:center;cursor:pointer;flex:0 0 auto}
 .icon-btn.send{background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;border:none}
 .icon-btn.listening{background:var(--danger);color:#fff;border:none}
 textarea#inp{flex:1 1 auto;min-width:0;width:100%;background:transparent;border:none;outline:none;color:var(--text);font-size:16px;line-height:1.35;resize:none;max-height:96px;min-height:26px;padding:7px 4px;font-family:inherit}
-nav{flex:0 0 auto;display:flex;justify-content:space-around;gap:4px;margin:4px 10px calc(8px + env(safe-area-inset-bottom));padding:5px;border-radius:24px;background:var(--nav);border:1px solid var(--border);box-shadow:0 8px 26px rgba(0,0,0,.22)}
+nav{flex:0 0 auto;display:flex;justify-content:space-around;gap:4px;margin:4px 10px calc(8px + env(safe-area-inset-bottom));padding:5px;border-radius:24px;background:var(--nav);border:1px solid var(--border)}
 nav button{flex:1;border:none;background:none;color:var(--muted);padding:7px 4px;border-radius:18px;font-size:11px;font-weight:600;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px}
 nav button .ic{font-size:17px}
 nav button.on{background:var(--soft);color:var(--accent);border:1px solid var(--border2)}
@@ -90,7 +92,7 @@ label.lbl{display:block;font-size:12px;color:var(--muted);margin:10px 0 4px}
 </style>
 </head>
 <body>
-<div id="bg"><div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div></div>
+<div id="bg"></div>
 <div id="app">
 <header>
 <div class="brand">
@@ -157,12 +159,12 @@ label.lbl{display:block;font-size:12px;color:var(--muted);margin:10px 0 4px}
 <span>Озвучивать ответы (женский локальный голос)</span>
 <input type="checkbox" id="chk-speak" style="width:22px;height:22px">
 </div>
-<div class="hint">Распознавание — офлайн Vosk (ru), озвучка — локальный системный голос без сети.</div>
+<div class="hint">Распознавание — офлайн Vosk (ru), озвучка — локальный системный голос.</div>
 </div>
 
 <div class="card">
 <div style="font-weight:700">Aura Vault</div>
-<div class="small">Шифрованное хранилище (AES-256, Android Keystore) + подстановка в чат.</div>
+<div class="small">Шифрованное хранилище (AES-256, Android Keystore).</div>
 <label class="lbl">Лимит (МБ, 512–5120)</label>
 <div class="row">
 <input type="number" id="vault-limit" min="512" max="5120" step="256" style="width:140px">
@@ -185,7 +187,7 @@ label.lbl{display:block;font-size:12px;color:var(--muted);margin:10px 0 4px}
 • Отладка WebView отключена, бэкап выключен.<br>
 • Ключи API не используются.<br>
 • Vault шифруется AES-256.<br>
-• Онлайн-режим отправляет текст/фото в Pollinations, офлайн — никуда.
+• Онлайн отправляет запрос в Pollinations, офлайн — никуда.
 </div>
 <button class="btn danger" style="margin-top:12px" id="btn-clear-all">Удалить все данные приложения</button>
 <div class="small" id="device-info" style="margin-top:10px"></div>
@@ -201,8 +203,6 @@ label.lbl{display:block;font-size:12px;color:var(--muted);margin:10px 0 4px}
 </div>
 
 <script type="module">
-import { Wllama } from './wllama/esm/index.js';
-
 const $ = id => document.getElementById(id);
 const BASE = Aura.baseUrl();
 function scrollChat(){ const l=$('chat-list'); if(l) l.scrollTop=l.scrollHeight; }
@@ -295,9 +295,7 @@ return;
 for (const m of messages) {
 const div = document.createElement('div');
 div.className = 'msg ' + m.role;
-if (m.image) {
-const img = document.createElement('img'); img.src = m.image; div.appendChild(img);
-}
+if (m.image) { const img = document.createElement('img'); img.src = m.image; div.appendChild(img); }
 const text = document.createElement('div'); text.textContent = m.text; div.appendChild(text);
 const meta = document.createElement('div'); meta.className = 'meta';
 meta.innerHTML = `<span>${m.role==='user'?'Вы':'✦ Aura'}${m.src ? ' · '+esc(m.src) : ''}</span>`;
@@ -335,9 +333,11 @@ if (ok) r(text); else j(new Error(err || 'Ошибка онлайн-ответа
 
 async function loadOfflineModel(){
 if (offlineReady || offlineLoading) return;
-if (!Aura.modelExists()) { alert('Сначала скачайте файл модели.'); return; }
+if (!Aura.modelExists()) { alert('Сначала скачайте файл модели (~400 МБ).'); return; }
 offlineLoading = true; updateStatus();
 try {
+const mod = await import('./wllama/esm/index.js');
+const Wllama = mod.Wllama || mod.default;
 if (!wllama) {
 wllama = new Wllama({
 'single-thread/wllama.wasm': './wllama/esm/single-thread/wllama.wasm',
@@ -347,7 +347,8 @@ wllama = new Wllama({
 await wllama.loadModelFromUrl(BASE + '/qwen.gguf', { nCtx: 2048, nThreads: 1 });
 offlineReady = true;
 } catch (e) {
-offlineReady = false; alert('Не удалось загрузить модель: ' + (e.message || e));
+offlineReady = false;
+alert('Не удалось загрузить модель в память: ' + (e.message || e));
 } finally { offlineLoading = false; updateStatus(); }
 }
 async function unloadOffline(){
@@ -362,7 +363,7 @@ const hist = messages.slice(-4).map(m => `<|im_start|>${m.role==='ai'?'assistant
 return `<|im_start|>system\n${sys}<|im_end|>\n` + hist + `\n<|im_start|>user\n${userText}<|im_end|>\n<|im_start|>assistant\n`;
 }
 async function askOffline(userText, rag){
-if (!offlineReady) throw new Error('Офлайн-модель не загружена.');
+if (!offlineReady) throw new Error('Офлайн-модель не загружена в память.');
 const prompt = buildQwenPrompt(userText, rag);
 let full = '';
 await wllama.createCompletion(prompt, {
