@@ -161,16 +161,20 @@ if (status == TextToSpeech.SUCCESS) ttsReady = true;
 });
 }
 
-// ---------- Локальный HTTP-сервер (127.0.0.1) ----------
+// ---------- Локальный HTTP-сервер (127.0.0.1) ---------
+private String lastServerError = "";
+
 private int startLocalServer() {
 final int[] portBox = {-1};
 final java.util.concurrent.CountDownLatch latch = new java.util.concurrent.CountDownLatch(1);
 Thread t = new Thread(() -> {
 try {
-serverSocket = new ServerSocket(0, 16, InetAddress.getByName("127.0.0.1"));
+InetAddress loop = InetAddress.getByAddress(new byte[]{127, 0, 0, 1});
+serverSocket = new ServerSocket(0, 16, loop);
+serverSocket.setReuseAddress(true);
 portBox[0] = serverSocket.getLocalPort();
 Thread accept = new Thread(() -> {
-while (!serverSocket.isClosed()) {
+while (serverSocket != null && !serverSocket.isClosed()) {
 try {
 Socket s = serverSocket.accept();
 new Thread(() -> handleClient(s)).start();
@@ -181,7 +185,9 @@ break;
 });
 accept.setDaemon(true);
 accept.start();
-} catch (Exception e) {
+lastServerError = "";
+} catch (Throwable e) {
+lastServerError = e.toString();
 portBox[0] = -1;
 } finally {
 latch.countDown();
@@ -189,7 +195,7 @@ latch.countDown();
 });
 t.setDaemon(true);
 t.start();
-try { latch.await(3, java.util.concurrent.TimeUnit.SECONDS); } catch (Exception ignored) {}
+try { latch.await(4, java.util.concurrent.TimeUnit.SECONDS); } catch (Exception ignored) {}
 return portBox[0];
 }
 
