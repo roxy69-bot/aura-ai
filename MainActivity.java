@@ -51,6 +51,7 @@ import java.net.HttpURLConnection;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.net.URI;
 import java.net.URL;
 import java.net.URLEncoder;
 import java.nio.ByteBuffer;
@@ -61,6 +62,8 @@ import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
@@ -86,6 +89,7 @@ private static final int REQ_MIC = 101;
 private File modelFile;
 private ServerSocket serverSocket;
 private int serverPort = -1;
+private String lastServerError = "";
 
 @Override
 protected void onCreate(Bundle b) {
@@ -135,21 +139,47 @@ web.setWebViewClient(new WebViewClient() {
 public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest r) {
 Uri u = r.getUrl();
 if (u != null && "127.0.0.1".equals(u.getHost())) return false;
-return true; // блокируем внешние ссылки
+return true;
 }
 
 @Override
 public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
 Uri u = r.getUrl();
-if (u != null && "127.0.0.1".equals(u.getHost())) return null; // локальный сервер
+if (u != null && "127.0.0.1".equals(u.getHost())) return null;
 Map<String, String> h = new HashMap<>();
 return new WebResourceResponse("text/plain", "utf-8", 403, "Forbidden", h,
 new ByteArrayInputStream(new byte[0]));
 }
+
+@Override
+public void onReceivedError(WebView view, WebResourceRequest request, android.webkit.WebResourceError error) {
+String desc = error != null ? String.valueOf(error.getDescription()) : "unknown";
+String url = request != null && request.getUrl() != null ? request.getUrl().toString() : "";
+String html = "<html><body style='background:#09070F;color:#F5F0FF;font-family:sans-serif;padding:20px'>"
++ "<h3>Ошибка WebView</h3><p style='color:#FF6B81'>" + desc + "</p>"
++ "<p style='color:#A69BB8;word-break:break-all'>URL: " + url + "</p>"
++ "<p style='color:#A69BB8'>Сервер: " + lastServerError + "</p></body></html>";
+view.loadDataWithBaseURL(null, html, "text/html", "utf-8", null);
+}
+
+@Override
+public void onReceivedHttpError(WebView view, WebResourceRequest request, WebResourceResponse errorResponse) {
+String url = request != null && request.getUrl() != null ? request.getUrl().toString() : "";
+String html = "<html><body style='background:#09070F;color:#F5F0FF;font-family:sans-serif;padding:20px'>"
++ "<h3>HTTP ошибка " + (errorResponse != null ? errorResponse.getStatusCode() : "") + "</h3>"
++ "<p style='color:#FF6B81;word-break:break-all'>" + url + "</p></body></html>";
+view.loadDataWithBaseURL(null, html, "text/html", "utf-8", null);
+}
 });
+
+if (serverPort > 0) {
+web.loadUrl("http://127.0.0.1:" + serverPort + "/index.html");
+} else {
 String errHtml = "<html><body style='background:#09070F;color:#F5F0FF;font-family:sans-serif;padding:20px'>"
 + "<h3>Ошибка локального сервера</h3><p style='color:#FF6B81'>" + lastServerError + "</p></body></html>";
 web.loadDataWithBaseURL(null, errHtml, "text/html", "utf-8", null);
+}
+
 loadTflite();
 
 tts = new TextToSpeech(this, status -> {
@@ -157,12 +187,9 @@ if (status == TextToSpeech.SUCCESS) ttsReady = true;
 });
 }
 
-// ---------- Локальный HTTP-сервер (127.0.0.1) ---------
-private String lastServerError = "";
-
 private int startLocalServer() {
 final int[] portBox = {-1};
-final java.util.concurrent.CountDownLatch latch = new java.util.concurrent.CountDownLatch(1);
+final CountDownLatch latch = new CountDownLatch(1);
 Thread t = new Thread(() -> {
 try {
 InetAddress loop = InetAddress.getByAddress(new byte[]{127, 0, 0, 1});
@@ -191,7 +218,7 @@ latch.countDown();
 });
 t.setDaemon(true);
 t.start();
-try { latch.await(4, java.util.concurrent.TimeUnit.SECONDS); } catch (Exception ignored) {}
+try { latch.await(4, TimeUnit.SECONDS); } catch (Exception ignored) {}
 return portBox[0];
 }
 
@@ -226,9 +253,18 @@ OutputStream out = new BufferedOutputStream(sock.getOutputStream());
 String reqLine = readLine(in);
 if (reqLine == null) { sock.close(); return; }
 String[] parts = reqLine.split(" ");
-String path = parts.length > 1 ? parts[1] : "/";
-int qi = path.indexOf('?');
-if (qi >= 0) path = path.substring(0, qi);
+String target = parts.length > 1 ? parts[1] : "/";
+if (target.startsWith("http://") || target.startsWith("https://")) {
+try {
+URI uri = new URI(target);
+String rp = uri.getRawPath();
+target = (rp == null || rp.isEmpty()) ? "/" : rp;
+} catch (Exception ignored) {}
+}
+int qi = target.indexOf('?');
+String path = qi >= 0 ? target.substring(0, qi) : target;
+if (path.isEmpty()) path = "/";
+
 String range = null;
 String line;
 while ((line = readLine(in)) != null && !line.isEmpty()) {
@@ -328,7 +364,6 @@ try { sock.close(); } catch (Exception ignored2) {}
 }
 }
 
-// ---------- Общее ----------
 private String mime(String path) {
 String p = path.toLowerCase(Locale.ROOT);
 if (p.endsWith(".html")) return "text/html";
@@ -370,7 +405,6 @@ private void pushVoiceStatus(String msg) {
 pushJS("window.onVoiceStatus(" + JSONObject.quote(msg) + ")");
 }
 
-// ---------- Мост JS ----------
 public class Bridge {
 @JavascriptInterface public boolean modelExists() { return modelFile != null && modelFile.exists(); }
 @JavascriptInterface public String baseUrl() { return "http://127.0.0.1:" + serverPort; }
@@ -406,7 +440,6 @@ startActivityForResult(i, REQ_PICK);
 @JavascriptInterface public String deviceInfo() { return deviceInfoInternal(); }
 }
 
-// ---------- Нативная загрузка офлайн-модели ----------
 private void downloadModelInternal() {
 File part = new File(getFilesDir(), "qwen.part");
 try {
@@ -470,7 +503,6 @@ lastErr = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage()
 pushJS("window.onModelDone(false," + JSONObject.quote(lastErr) + ")");
 }
 
-// ---------- Онлайн без ключа (Pollinations) ----------
 private String postJson(String urlStr, String json) throws Exception {
 HttpURLConnection c = (HttpURLConnection) new URL(urlStr).openConnection();
 c.setRequestMethod("POST");
@@ -575,7 +607,6 @@ pushJS("window.onOnlineResult(" + JSONObject.quote("") + ",false," + JSONObject.
 }
 }
 
-// ---------- Фото / зрение ----------
 @Override
 protected void onActivityResult(int req, int res, Intent data) {
 super.onActivityResult(req, res, data);
@@ -629,7 +660,6 @@ pushJS("window.onPhotoClass('Ошибка распознавания',0)");
 }
 }
 
-// ---------- Голос ----------
 private void speakInternal(String text) {
 if (tts == null || !ttsReady || text == null || text.trim().isEmpty()) return;
 boolean cyr = false;
@@ -645,7 +675,7 @@ Voice best = null;
 for (Voice v : vs) {
 if (v.getLocale() == null) continue;
 if (!v.getLocale().getLanguage().equals(loc.getLanguage())) continue;
-if (v.isNetworkConnectionRequired()) continue; // только локальный голос
+if (v.isNetworkConnectionRequired()) continue;
 String n = v.getName().toLowerCase(Locale.ROOT);
 if (n.contains("female") || n.contains("ruf") || n.contains("sfl")
 || n.contains("sfg") || n.contains("amy") || n.contains("irina")
@@ -791,7 +821,6 @@ else pushVoiceStatus("error: Нет разрешения на микрофон")
 }
 }
 
-// ---------- Vault ----------
 private File vaultDir() {
 File d = new File(getFilesDir(), "vault");
 if (!d.exists()) d.mkdirs();
