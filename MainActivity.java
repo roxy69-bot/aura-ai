@@ -147,13 +147,9 @@ return new WebResourceResponse("text/plain", "utf-8", 403, "Forbidden", h,
 new ByteArrayInputStream(new byte[0]));
 }
 });
-
-if (serverPort > 0) {
-web.loadUrl("http://127.0.0.1:" + serverPort + "/index.html");
-} else {
-web.loadData("<h3 style='color:#fff;background:#09070F'>Ошибка локального сервера</h3>", "text/html", "utf-8");
-}
-
+String errHtml = "<html><body style='background:#09070F;color:#F5F0FF;font-family:sans-serif;padding:20px'>"
++ "<h3>Ошибка локального сервера</h3><p style='color:#FF6B81'>" + lastServerError + "</p></body></html>";
+web.loadDataWithBaseURL(null, errHtml, "text/html", "utf-8", null);
 loadTflite();
 
 tts = new TextToSpeech(this, status -> {
