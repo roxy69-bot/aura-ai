@@ -163,10 +163,13 @@ if (status == TextToSpeech.SUCCESS) ttsReady = true;
 
 // ---------- Локальный HTTP-сервер (127.0.0.1) ----------
 private int startLocalServer() {
+final int[] portBox = {-1};
+final java.util.concurrent.CountDownLatch latch = new java.util.concurrent.CountDownLatch(1);
+Thread t = new Thread(() -> {
 try {
 serverSocket = new ServerSocket(0, 16, InetAddress.getByName("127.0.0.1"));
-int port = serverSocket.getLocalPort();
-Thread t = new Thread(() -> {
+portBox[0] = serverSocket.getLocalPort();
+Thread accept = new Thread(() -> {
 while (!serverSocket.isClosed()) {
 try {
 Socket s = serverSocket.accept();
@@ -176,12 +179,18 @@ break;
 }
 }
 });
+accept.setDaemon(true);
+accept.start();
+} catch (Exception e) {
+portBox[0] = -1;
+} finally {
+latch.countDown();
+}
+});
 t.setDaemon(true);
 t.start();
-return port;
-} catch (Exception e) {
-return -1;
-}
+try { latch.await(3, java.util.concurrent.TimeUnit.SECONDS); } catch (Exception ignored) {}
+return portBox[0];
 }
 
 private String readLine(InputStream in) throws IOException {
