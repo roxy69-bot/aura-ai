@@ -1,0 +1,527 @@
+Рекомендуем приложение Gmail
+Надежно, быстро и удобно
+Открыть
+(без темы)
+A
+Artem Ahmetov
+кому: я
+4 часа назадПодробнее...
+<!DOCTYPE html>
+<html lang="ru" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Aura AI</title>
+<style>
+:root[data-theme="dark"]{
+--bg:#09070F; --bg2:#140C24; --glass:rgba(22,16,36,.72); --glass2:rgba(16,11,28,.92);
+--border:rgba(255,255,255,.12); --border2:rgba(168,85,247,.45); --text:#F5F0FF; --muted:#A69BB8;
+--accent:#A855F7; --accent2:#D946EF; --soft:rgba(168,85,247,.18);
+--user:linear-gradient(135deg,#7B2CBF,#A855F7); --ai:rgba(255,255,255,.06);
+--nav:rgba(15,10,25,.92); --input:rgba(255,255,255,.08); --danger:#FF6B81;
+--b1:#7B2CBF; --b2:#C77DFF; --b3:#D946EF;
+}
+:root[data-theme="light"]{
+--bg:#FDECE8; --bg2:#FFE4DC; --glass:rgba(255,255,255,.8); --glass2:rgba(255,255,255,.96);
+--border:rgba(217,167,160,.38); --border2:rgba(184,92,122,.45); --text:#2A1B20; --muted:#7A6067;
+--accent:#B85C7A; --accent2:#E89CAE; --soft:rgba(184,92,122,.14);
+--user:linear-gradient(135deg,#B85C7A,#E89CAE); --ai:rgba(255,255,255,.78);
+--nav:rgba(255,245,242,.94); --input:rgba(255,255,255,.88); --danger:#C0394B;
+--b1:#FFFFFF; --b2:#FFD6CC; --b3:#FFC2B5;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0;height:100%;width:100%;overflow:hidden;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;overscroll-behavior:none}
+#bg{position:fixed;inset:0;z-index:0;overflow:hidden;background:linear-gradient(160deg,var(--bg),var(--bg2))}
+.blob{position:absolute;border-radius:50%;filter:blur(70px);opacity:.55;animation:drift 18s ease-in-out infinite alternate}
+.b1{width:70vw;height:55vh;left:-15vw;top:5vh;background:var(--b1)}
+.b2{width:80vw;height:45vh;left:10vw;bottom:-5vh;background:var(--b2);animation-duration:22s}
+.b3{width:55vw;height:55vh;right:-20vw;top:35vh;background:var(--b3);opacity:.35;animation-duration:26s}
+@keyframes drift{0%{transform:translate3d(0,0,0) scale(1)}100%{transform:translate3d(4vw,-4vh,0) scale(1.12)}}
+#app{position:fixed;inset:0;z-index:1;display:flex;flex-direction:column;height:100%}
+header{flex:0 0 auto;padding:calc(10px + env(safe-area-inset-top)) 16px 8px;display:flex;align-items:center;justify-content:space-between;gap:10px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:20px}
+.logo{width:34px;height:34px;border-radius:14px;background:linear-gradient(135deg,var(--accent),var(--accent2));display:flex;align-items:center;justify-content:center;box-shadow:0 0 22px var(--soft)}
+.pill{font-size:11px;padding:6px 10px;border-radius:999px;background:var(--glass);border:1px solid var(--border);color:var(--muted);max-width:55vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+main{flex:1 1 auto;min-height:0;position:relative;overflow:hidden}
+.tab{position:absolute;inset:0;display:none;flex-direction:column;overflow:hidden}
+.tab.active{display:flex}
+#chat-list{flex:1 1 auto;min-height:0;overflow-y:auto;padding:6px 12px 8px;display:flex;flex-direction:column;gap:9px}
+.msg{max-width:88%;padding:11px 14px;border-radius:18px;line-height:1.45;font-size:15px;white-space:pre-wrap;word-break:break-word}
+.msg.user{align-self:flex-end;background:var(--user);color:#fff;border-bottom-right-radius:6px}
+.msg.ai{align-self:flex-start;background:var(--ai);border:1px solid var(--border);border-bottom-left-radius:6px}
+.msg img{max-width:200px;border-radius:10px;display:block;margin-bottom:6px}
+.msg .meta{font-size:11px;color:var(--muted);margin-top:6px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.msg.user .meta{color:rgba(255,255,255,.78)}
+.msg .act{background:none;border:none;color:var(--accent);font-size:14px;padding:0 2px;cursor:pointer}
+#chat-bottom{flex:0 0 auto;padding:4px 10px 8px;background:linear-gradient(transparent,var(--bg) 35%)}
+.voice-status{font-size:12px;color:var(--accent);padding:0 4px 4px;min-height:16px}
+.composer{display:flex;align-items:flex-end;gap:6px;background:var(--glass2);border:1px solid var(--border);border-radius:26px;padding:6px 8px;box-shadow:0 6px 24px rgba(0,0,0,.18)}
+.icon-btn{width:40px;height:40px;border-radius:50%;border:1px solid var(--border);background:var(--glass);color:var(--text);font-size:18px;display:flex;align-items:center;justify-content:center;cursor:pointer;flex:0 0 auto}
+.icon-btn.send{background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;border:none}
+.icon-btn.listening{background:var(--danger);color:#fff;border:none}
+textarea#inp{flex:1 1 auto;min-width:0;width:100%;background:transparent;border:none;outline:none;color:var(--text);font-size:16px;line-height:1.35;resize:none;max-height:96px;min-height:26px;padding:7px 4px;font-family:inherit}
+nav{flex:0 0 auto;display:flex;justify-content:space-around;gap:4px;margin:4px 10px calc(8px + env(safe-area-inset-bottom));padding:5px;border-radius:24px;background:var(--nav);border:1px solid var(--border);box-shadow:0 8px 26px rgba(0,0,0,.22)}
+nav button{flex:1;border:none;background:none;color:var(--muted);padding:7px 4px;border-radius:18px;font-size:11px;font-weight:600;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px}
+nav button .ic{font-size:17px}
+nav button.on{background:var(--soft);color:var(--accent);border:1px solid var(--border2)}
+body.kb-open nav{display:none}
+#settings-scroll{flex:1 1 auto;min-height:0;overflow-y:auto;padding:4px 0 20px}
+.card{margin:10px 12px;padding:14px;border-radius:20px;background:var(--glass);border:1px solid var(--border)}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:8px 0}
+.btn{padding:10px 16px;border-radius:14px;border:none;background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;font-weight:600;font-size:14px;cursor:pointer}
+.btn.ghost{background:var(--glass);color:var(--text);border:1px solid var(--border)}
+.btn.danger{background:var(--danger)}
+.btn:disabled{opacity:.5}
+.seg{display:flex;background:var(--input);border-radius:14px;padding:3px;gap:3px}
+.seg button{flex:1;border:none;background:none;color:var(--muted);padding:8px 6px;border-radius:11px;font-size:13px;font-weight:600;cursor:pointer}
+.seg button.on{background:var(--soft);color:var(--accent);border:1px solid var(--border2)}
+input[type=text],input[type=number],textarea.set{width:100%;background:var(--input);border:1px solid var(--border);color:var(--text);border-radius:12px;padding:10px 12px;font-size:15px;outline:none;font-family:inherit}
+textarea.set{resize:vertical;min-height:70px}
+label.lbl{display:block;font-size:12px;color:var(--muted);margin:10px 0 4px}
+.progress{height:8px;border-radius:999px;background:var(--input);overflow:hidden;margin-top:8px}
+.progress > div{height:100%;width:0%;background:linear-gradient(90deg,var(--accent),var(--accent2));transition:width .2s}
+.vault-item{padding:10px 12px;border-radius:14px;background:var(--input);border:1px solid var(--border);margin-top:8px}
+.vault-item .nm{font-weight:600;font-size:14px}
+.vault-item .sn{font-size:12px;color:var(--muted);margin-top:3px;white-space:pre-wrap}
+.small{font-size:12px;color:var(--muted);line-height:1.45}
+.hint{font-size:12px;color:var(--muted);margin-top:4px}
+.typing::after{content:'▍';animation:blink 1s infinite}
+@keyframes blink{50%{opacity:0}}
+</style>
+</head>
+<body>
+<div id="bg"><div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div></div>
+<div id="app">
+<header>
+<div class="brand">
+<div class="logo"><svg width="19" height="19" viewBox="0 0 24 24"><path d="M12 2.5 Q12.9 10.8 21.5 12 Q12.9 13.2 12 21.5 Q11.1 13.2 2.5 12 Q11.1 10.8 12 2.5 Z" fill="#fff"/></svg></div>
+<span>Aura AI</span>
+</div>
+<div class="pill" id="status-pill">Авто</div>
+</header>
+
+<main>
+<section class="tab active" id="tab-chat">
+<div id="chat-list"></div>
+<div id="chat-bottom">
+<div class="voice-status" id="voice-status"></div>
+<div class="composer">
+<button class="icon-btn" id="btn-mic">🎙️</button>
+<textarea id="inp" rows="1" placeholder="Спроси Aura..."></textarea>
+<button class="icon-btn" id="btn-photo">📷</button>
+<button class="icon-btn send" id="btn-send">➤</button>
+</div>
+</div>
+</section>
+
+<section class="tab" id="tab-settings">
+<div id="settings-scroll">
+<div class="card">
+<div style="font-weight:700">Оформление</div>
+<label class="lbl">Тема</label>
+<div class="seg" id="seg-theme">
+<button data-v="dark">Тёмная</button>
+<button data-v="light">Светлая</button>
+<button data-v="system">Системная</button>
+</div>
+</div>
+
+<div class="card">
+<div style="font-weight:700">Режим работы</div>
+<label class="lbl">Авто / Офлайн / Онлайн</label>
+<div class="seg" id="seg-mode">
+<button data-v="auto">Авто</button>
+<button data-v="offline">Офлайн</button>
+<button data-v="online">Онлайн</button>
+</div>
+<div class="hint">Авто: обычные вопросы — локально, сложные — онлайн без ключей (Pollinations).</div>
+</div>
+
+<div class="card">
+<div style="font-weight:700">Офлайн-модель (Qwen2.5 0.5B)</div>
+<div class="small" id="model-status">Проверка...</div>
+<div class="progress"><div id="model-prog"></div></div>
+<div class="row">
+<button class="btn" id="btn-download">Скачать (~400 МБ)</button>
+<button class="btn ghost" id="btn-load">Загрузить в память</button>
+</div>
+<div class="row">
+<button class="btn ghost" id="btn-unload">Выгрузить</button>
+<button class="btn danger" id="btn-delete-model">Удалить файл</button>
+</div>
+</div>
+
+<div class="card">
+<div style="font-weight:700">Голос Aura</div>
+<div class="row">
+<span>Озвучивать ответы (женский локальный голос)</span>
+<input type="checkbox" id="chk-speak" style="width:22px;height:22px">
+</div>
+<div class="hint">Распознавание — офлайн Vosk (ru), озвучка — локальный системный голос без сети.</div>
+</div>
+
+<div class="card">
+<div style="font-weight:700">Aura Vault</div>
+<div class="small">Шифрованное хранилище (AES-256, Android Keystore) + подстановка в чат.</div>
+<label class="lbl">Лимит (МБ, 512–5120)</label>
+<div class="row">
+<input type="number" id="vault-limit" min="512" max="5120" step="256" style="width:140px">
+<button class="btn ghost" id="btn-vault-limit">Сохранить</button>
+</div>
+<label class="lbl">Поиск</label>
+<input type="text" id="vault-q" placeholder="Слово...">
+<div id="vault-results"></div>
+<label class="lbl">Добавить заметку</label>
+<input type="text" id="vault-name" placeholder="Название">
+<textarea class="set" id="vault-text" placeholder="Текст..."></textarea>
+<div class="row"><button class="btn" id="btn-vault-save">Сохранить в Vault</button><span class="small" id="vault-msg"></span></div>
+<div id="vault-list"></div>
+</div>
+
+<div class="card">
+<div style="font-weight:700">Безопасность и данные</div>
+<div class="small">
+• Внешние запросы WebView заблокированы.<br>
+• Отладка WebView отключена, бэкап выключен.<br>
+• Ключи API не используются.<br>
+• Vault шифруется AES-256.<br>
+• Онлайн-режим отправляет текст/фото в Pollinations, офлайн — никуда.
+</div>
+<button class="btn danger" style="margin-top:12px" id="btn-clear-all">Удалить все данные приложения</button>
+<div class="small" id="device-info" style="margin-top:10px"></div>
+</div>
+</div>
+</section>
+</main>
+
+<nav id="nav">
+<button data-tab="chat" class="on"><span class="ic">💬</span>Чат</button>
+<button data-tab="settings"><span class="ic">⚙️</span>Настройки</button>
+</nav>
+</div>
+
+<script type="module">
+import { Wllama } from './wllama/esm/index.js';
+
+const $ = id => document.getElementById(id);
+const BASE = Aura.baseUrl();
+function scrollChat(){ const l=$('chat-list'); if(l) l.scrollTop=l.scrollHeight; }
+
+function syncViewport(){
+const vv = window.visualViewport;
+const h = vv ? vv.height : window.innerHeight;
+const app = $('app');
+if (app) app.style.height = Math.round(h) + 'px';
+}
+window.addEventListener('resize', syncViewport);
+if (window.visualViewport) {
+window.visualViewport.addEventListener('resize', syncViewport);
+window.visualViewport.addEventListener('scroll', syncViewport);
+}
+document.addEventListener('focusin', e => {
+const t = e.target;
+if (t && (t.tagName === 'TEXTAREA' || t.tagName === 'INPUT')) {
+document.body.classList.add('kb-open');
+syncViewport(); setTimeout(syncViewport, 150); setTimeout(syncViewport, 350);
+if (t.id === 'inp') setTimeout(scrollChat, 180);
+}
+});
+document.addEventListener('focusout', () => {
+setTimeout(() => {
+const a = document.activeElement;
+if (!a || (a.tagName !== 'TEXTAREA' && a.tagName !== 'INPUT')) {
+document.body.classList.remove('kb-open');
+syncViewport();
+}
+}, 180);
+});
+syncViewport();
+
+let theme = localStorage.getItem('aura_theme') || 'dark';
+let mode = localStorage.getItem('aura_mode') || 'auto';
+let autoSpeak = localStorage.getItem('aura_speak') === '1';
+let messages = JSON.parse(localStorage.getItem('aura_chat') || '[]');
+let listening = false, wllama = null, offlineReady = false, offlineLoading = false, generating = false;
+let pendingImage = null, pendingClass = '';
+
+function applyTheme(){
+let t = theme;
+if (t === 'system') t = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+document.documentElement.setAttribute('data-theme', t);
+document.querySelectorAll('#seg-theme button').forEach(b => b.classList.toggle('on', b.dataset.v === theme));
+}
+applyTheme();
+
+function updateStatus(){
+const exists = Aura.modelExists();
+$('model-status').textContent = offlineReady ? 'Модель загружена в память.'
+: (offlineLoading ? 'Загрузка в память...'
+: (exists ? 'Файл на диске есть. Нажмите «Загрузить в память».' : 'Файл не скачан (~400 МБ).'));
+let txt = mode === 'offline' ? (offlineReady ? 'Офлайн · 0.5B' : 'Офлайн · нет модели')
+: mode === 'online' ? 'Онлайн · Pollinations'
+: (offlineReady ? 'Авто · 0.5B' : 'Авто');
+$('status-pill').textContent = txt;
+}
+
+document.querySelectorAll('nav button').forEach(b => {
+b.onclick = () => {
+document.querySelectorAll('nav button').forEach(x => x.classList.remove('on'));
+b.classList.add('on');
+document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+$('tab-' + b.dataset.tab).classList.add('active');
+if (b.dataset.tab === 'chat') setTimeout(scrollChat, 60);
+};
+});
+document.querySelectorAll('#seg-theme button').forEach(b => {
+b.onclick = () => { theme = b.dataset.v; localStorage.setItem('aura_theme', theme); applyTheme(); };
+});
+document.querySelectorAll('#seg-mode button').forEach(b => {
+b.onclick = () => {
+mode = b.dataset.v; localStorage.setItem('aura_mode', mode);
+document.querySelectorAll('#seg-mode button').forEach(x => x.classList.toggle('on', x.dataset.v === mode));
+updateStatus();
+};
+});
+document.querySelectorAll('#seg-mode button').forEach(x => x.classList.toggle('on', x.dataset.v === mode));
+
+function esc(s){ return String(s).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
+function renderChat(){
+const list = $('chat-list');
+list.innerHTML = '';
+if (!messages.length) {
+list.innerHTML = '<div class="msg ai">Привет! Я Aura AI. Общаюсь офлайн и онлайн без ключей, распознаю фото прямо в чате (📷), запоминаю важное в Vault и озвучиваю ответы.<div class="meta"><span>✦ Aura</span></div></div>';
+return;
+}
+for (const m of messages) {
+const div = document.createElement('div');
+div.className = 'msg ' + m.role;
+if (m.image) {
+const img = document.createElement('img'); img.src = m.image; div.appendChild(img);
+}
+const text = document.createElement('div'); text.textContent = m.text; div.appendChild(text);
+const meta = document.createElement('div'); meta.className = 'meta';
+meta.innerHTML = `<span>${m.role==='user'?'Вы':'✦ Aura'}${m.src ? ' · '+esc(m.src) : ''}</span>`;
+if (m.role === 'ai') {
+const b = document.createElement('button'); b.className = 'act'; b.textContent = '🔊';
+b.onclick = () => Aura.speak(m.text); meta.appendChild(b);
+if (m.rag) { const s=document.createElement('span'); s.textContent='📚 Vault'; meta.appendChild(s); }
+}
+div.appendChild(meta); list.appendChild(div);
+}
+scrollChat();
+}
+renderChat();
+
+function saveChat(){ if (messages.length > 30) messages = messages.slice(-30); localStorage.setItem('aura_chat', JSON.stringify(messages)); }
+function addMsg(role, text, extra={}){ messages.push({ role, text, ...extra }); saveChat(); renderChat(); }
+function isComplex(text){
+if (text.length > 220) return true;
+return /реши|докажи|проанализ|код|сравни|почему|объясни|логик|математ|вычисл|переведи|эссе|статья|план|стратег|code|explain|solve|analyze|compare|why|math|debug|function|class|script|logic/i.test(text);
+}
+
+function callOnline(msgs){
+return new Promise((resolve, reject) => {
+window._onlineResolve = resolve; window._onlineReject = reject;
+Aura.onlineChat(JSON.stringify(msgs));
+});
+}
+window.onOnlineResult = (text, ok, err) => {
+if (window._onlineResolve) {
+const r = window._onlineResolve, j = window._onlineReject;
+window._onlineResolve = null; window._onlineReject = null;
+if (ok) r(text); else j(new Error(err || 'Ошибка онлайн-ответа'));
+}
+};
+
+async function loadOfflineModel(){
+if (offlineReady || offlineLoading) return;
+if (!Aura.modelExists()) { alert('Сначала скачайте файл модели.'); return; }
+offlineLoading = true; updateStatus();
+try {
+if (!wllama) {
+wllama = new Wllama({
+'single-thread/wllama.wasm': './wllama/esm/single-thread/wllama.wasm',
+'multi-thread/wllama.wasm': './wllama/esm/multi-thread/wllama.wasm'
+});
+}
+await wllama.loadModelFromUrl(BASE + '/qwen.gguf', { nCtx: 2048, nThreads: 1 });
+offlineReady = true;
+} catch (e) {
+offlineReady = false; alert('Не удалось загрузить модель: ' + (e.message || e));
+} finally { offlineLoading = false; updateStatus(); }
+}
+async function unloadOffline(){
+if (!wllama) return;
+try { await wllama.exit(); } catch(e){}
+wllama = null; offlineReady = false; updateStatus();
+}
+function buildQwenPrompt(userText, rag){
+let sys = 'Ты Aura AI — умный и лаконичный помощник. Отвечай на языке пользователя.';
+if (rag) sys += '\n\nФрагменты из Aura Vault:\n' + rag;
+const hist = messages.slice(-4).map(m => `<|im_start|>${m.role==='ai'?'assistant':'user'}\n${m.text}<|im_end|>`).join('\n');
+return `<|im_start|>system\n${sys}<|im_end|>\n` + hist + `\n<|im_start|>user\n${userText}<|im_end|>\n<|im_start|>assistant\n`;
+}
+async function askOffline(userText, rag){
+if (!offlineReady) throw new Error('Офлайн-модель не загружена.');
+const prompt = buildQwenPrompt(userText, rag);
+let full = '';
+await wllama.createCompletion(prompt, {
+nPredict: 256, sampling: { temp: 0.7, top_k: 40, top_p: 0.95 },
+onNewToken: (token) => { full += token; onStream(full); }
+});
+return full.trim();
+}
+function getRag(userText){
+try {
+if (!userText || userText.trim().length < 3) return '';
+const raw = Aura.vaultSearch(userText.trim().split(/\s+/).slice(0, 4).join(' '));
+const arr = JSON.parse(raw || '[]');
+if (!arr.length) return '';
+return arr.slice(0, 4).map(x => `[${x.name}]: ${x.snippet}`).join('\n');
+} catch(e){ return ''; }
+}
+
+let currentStreamEl = null;
+function onStream(text){ if (!currentStreamEl) return; currentStreamEl.textContent = text; scrollChat(); }
+
+async function send(){
+if (generating) return;
+const inp = $('inp');
+let text = inp.value.trim();
+const img = pendingImage, cls = pendingClass;
+if (!text && !img) return;
+inp.value = ''; inp.style.height = 'auto';
+pendingImage = null; pendingClass = '';
+const shownText = (cls ? '🔍 ' + cls + '\n' : '') + (text || 'Опиши фото');
+addMsg('user', shownText, img ? { image: img } : {});
+generating = true; $('btn-send').disabled = true;
+
+const aiDiv = document.createElement('div'); aiDiv.className = 'msg ai';
+const content = document.createElement('div'); content.className = 'typing'; aiDiv.appendChild(content);
+const meta = document.createElement('div'); meta.className = 'meta'; aiDiv.appendChild(meta);
+$('chat-list').appendChild(aiDiv); scrollChat(); currentStreamEl = content;
+
+let rag = getRag(text), src = '', finalText = '';
+try {
+const useOnline = (mode === 'online') || (mode === 'auto' && (img || !offlineReady || isComplex(text)));
+if (useOnline) {
+src = 'Онлайн';
+const sys = 'Ты Aura AI — умный, дружелюбный и точный помощник. Отвечай на языке пользователя.';
+const hist = messages.slice(-6).map(m => ({ role: m.role === 'ai' ? 'assistant' : 'user', content: m.text }));
+let userContent;
+if (img && cls) userContent = [{ type:'text', text:(text||'Что на фото?')+' (локальный классификатор: '+cls+')' }, { type:'image_url', image_url:{ url: img } }];
+else if (img) userContent = [{ type:'text', text:text||'Что на фото?' }, { type:'image_url', image_url:{ url: img } }];
+else userContent = text;
+finalText = await callOnline([{ role:'system', content: sys }, ...hist, { role:'user', content: userContent }]);
+} else {
+if (!offlineReady) { finalText = 'Офлайн-модель не загружена в память. Скачайте и загрузите её в Настройках, либо включите Онлайн.'; src = 'подсказка'; }
+else { src = 'Офлайн · 0.5B'; finalText = await askOffline(text || 'Опиши фото', rag); }
+}
+} catch (e) {
+if (mode === 'auto' && offlineReady && src === 'Онлайн') {
+try { src = 'Офлайн (fallback)'; finalText = await askOffline(text, rag); }
+catch(e2) { finalText = 'Ошибка: ' + (e.message || e); }
+} else finalText = 'Ошибка: ' + (e.message || e);
+}
+
+content.classList.remove('typing'); content.textContent = finalText;
+meta.innerHTML = `<span>✦ Aura${src ? ' · '+esc(src) : ''}</span>` + (rag ? '<span>📚 Vault</span>' : '');
+const spk = document.createElement('button'); spk.className = 'act'; spk.textContent = '🔊';
+spk.onclick = () => Aura.speak(finalText); meta.appendChild(spk);
+
+messages.push({ role:'ai', text: finalText, src, rag: !!rag }); saveChat();
+currentStreamEl = null; generating = false; $('btn-send').disabled = false;
+if (autoSpeak && finalText) Aura.speak(finalText);
+}
+
+$('btn-send').onclick = send;
+$('inp').addEventListener('input', () => { const el=$('inp'); el.style.height='auto'; el.style.height=Math.min(el.scrollHeight,96)+'px'; });
+$('inp').addEventListener('keydown', e => { if (e.key==='Enter' && !e.shiftKey) { e.preventDefault(); send(); } });
+
+$('btn-photo').onclick = () => Aura.pickImage();
+window.onPhoto = (dataUrl) => { pendingImage = dataUrl; pendingClass = ''; $('voice-status').textContent = 'Фото прикреплено. Можно отправить.'; setTimeout(()=>{ if($('voice-status').textContent.includes('Фото')) $('voice-status').textContent=''; },3000); };
+window.onPhotoClass = (label, conf) => { pendingClass = conf ? `${label} (${conf}%)` : label; $('voice-status').textContent = 'Зрение: ' + pendingClass; setTimeout(()=>{ if($('voice-status').textContent.includes('Зрение')) $('voice-status').textContent=''; },4000); };
+
+$('btn-mic').onclick = () => {
+if (!listening) { $('voice-status').textContent = 'Подготовка микрофона...'; Aura.startVoice(); }
+else { Aura.stopVoice(); listening = false; $('btn-mic').classList.remove('listening'); $('voice-status').textContent = ''; }
+};
+window.onVoiceStatus = (status) => {
+if (!status) { $('voice-status').textContent = ''; return; }
+if (status.startsWith('error')) { $('voice-status').textContent = status; listening = false; $('btn-mic').classList.remove('listening'); return; }
+if (status === 'loading') $('voice-status').textContent = 'Загрузка распознавания речи...';
+else if (status === 'listening') { $('voice-status').textContent = 'Слушаю...'; listening = true; $('btn-mic').classList.add('listening'); }
+else if (status === 'error') { $('voice-status').textContent = 'Ошибка микрофона'; listening = false; $('btn-mic').classList.remove('listening'); }
+};
+window.onSpeech = (text, fin) => {
+if (text) { $('inp').value = text; $('inp').style.height='auto'; $('inp').style.height=Math.min($('inp').scrollHeight,96)+'px'; }
+if (fin) { $('voice-status').textContent = ''; listening = false; $('btn-mic').classList.remove('listening'); Aura.stopVoice(); }
+};
+
+window.onModelProgress = (loaded, total) => {
+if (total > 0) $('model-prog').style.width = Math.round(loaded / total * 100) + '%';
+$('model-status').textContent = 'Скачивание: ' + (loaded/1048576).toFixed(0) + ' / ' + (total/1048576).toFixed(0) + ' МБ';
+};
+window.onModelDone = (ok, err) => {
+if (ok) { $('model-prog').style.width = '100%'; $('model-status').textContent = 'Файл скачан. Нажмите «Загрузить в память».'; }
+else { $('model-status').textContent = 'Ошибка: ' + err; alert('Не удалось скачать модель: ' + err); }
+updateStatus();
+};
+$('btn-download').onclick = () => { $('model-status').textContent = 'Скачивание началось...'; Aura.downloadModel(); };
+$('btn-load').onclick = loadOfflineModel;
+$('btn-unload').onclick = unloadOffline;
+$('btn-delete-model').onclick = () => { if (!confirm('Удалить файл модели (~400 МБ)?')) return; unloadOffline(); Aura.deleteModel(); $('model-prog').style.width='0%'; setTimeout(updateStatus,200); };
+
+const speakChk = $('chk-speak'); speakChk.checked = autoSpeak;
+speakChk.onchange = () => { autoSpeak = speakChk.checked; localStorage.setItem('aura_speak', autoSpeak ? '1' : '0'); };
+
+$('vault-limit').value = Aura.getVaultLimitMb();
+$('btn-vault-limit').onclick = () => { const v=Math.max(512,Math.min(5120,parseInt($('vault-limit').value||'2048',10))); Aura.setVaultLimitMb(v); $('vault-limit').value=v; alert('Лимит Vault: '+v+' МБ'); };
+function renderVaultList(){
+try {
+const arr = JSON.parse(Aura.vaultList() || '[]'); const box = $('vault-list'); box.innerHTML = '';
+if (!arr.length) { box.innerHTML = '<div class="small">Пока пусто.</div>'; return; }
+for (const item of arr.slice(0, 50)) {
+const d = document.createElement('div'); d.className = 'vault-item';
+d.innerHTML = `<div class="nm">${esc(item.name)} <span class="small">(${Math.round(item.size/1024)} КБ)</span></div>`;
+const row = document.createElement('div'); row.className = 'row';
+const readB = document.createElement('button'); readB.className='btn ghost'; readB.textContent='Показать';
+readB.onclick = () => { $('vault-name').value=item.name; $('vault-text').value=Aura.vaultRead(item.name); };
+const delB = document.createElement('button'); delB.className='btn danger'; delB.textContent='Удалить';
+delB.onclick = () => { Aura.vaultDelete(item.name); renderVaultList(); };
+row.appendChild(readB); row.appendChild(delB); d.appendChild(row); box.appendChild(d);
+}
+} catch(e){}
+}
+renderVaultList();
+$('btn-vault-save').onclick = () => {
+const name=$('vault-name').value.trim(), text=$('vault-text').value;
+if (!name || !text) { $('vault-msg').textContent='Заполните имя и текст'; return; }
+const ok = Aura.vaultSave(name, text);
+$('vault-msg').textContent = ok ? 'Сохранено ✓' : 'Лимит Vault превышен';
+if (ok) { $('vault-name').value=''; $('vault-text').value=''; renderVaultList(); }
+setTimeout(()=> $('vault-msg').textContent='', 2500);
+};
+$('vault-q').addEventListener('input', () => {
+const q=$('vault-q').value.trim(), box=$('vault-results');
+if (!q) { box.innerHTML=''; return; }
+try {
+const arr=JSON.parse(Aura.vaultSearch(q)||'[]');
+box.innerHTML = arr.length ? '' : '<div class="small">Ничего не найдено.</div>';
+for (const item of arr.slice(0,15)) {
+const d=document.createElement('div'); d.className='vault-item';
+d.innerHTML=`<div class="nm">${esc(item.name)}</div><div class="sn">${esc(item.snippet)}</div>`;
+box.appendChild(d);
+}
+} catch(e){}
+});
+$('btn-clear-all').onclick = () => {
+if (!confirm('Удалить ВСЕ данные: историю, Vault, кэш и модель?')) return;
+messages=[]; localStorage.removeItem('aura_chat'); renderChat(); Aura.clearAll();
+};
+window.onCleared = () => { messages=[]; renderChat(); renderVaultList(); updateStatus(); };
+try { const info=JSON.parse(Aura.deviceInfo()||'{}'); $('device-info').textContent=`Устройство: ${info.model||'—'} · Android ${info.android||'—'} · RAM heap ~${info.ramMb||'?'} МБ`; } catch(e){}
+updateStatus(); renderVaultList();
+</script>
+</body>
+</html>
