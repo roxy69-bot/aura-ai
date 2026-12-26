@@ -77,7 +77,7 @@ import android.security.keystore.KeyProperties;
 
 public class MainActivity extends Activity {
 private WebView web;
-private Interpreter tflite;
+private volatile Interpreter tflite;
 private TextToSpeech tts;
 private volatile boolean ttsReady = false;
 private SpeechService speechService;
@@ -86,6 +86,7 @@ private String voskLang = "";
 private android.content.SharedPreferences prefs;
 private static final int REQ_PICK = 100;
 private static final int REQ_MIC = 101;
+private static final String ORIGIN = "https://aura.local/";
 private File modelFile;
 private ServerSocket serverSocket;
 private int serverPort = -1;
@@ -96,7 +97,6 @@ protected void onCreate(Bundle b) {
 super.onCreate(b);
 WebView.setWebContentsDebuggingEnabled(false);
 getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
-
 modelFile = new File(getFilesDir(), "qwen.gguf");
 
 try {
@@ -105,9 +105,7 @@ MasterKey mk = new MasterKey.Builder(this)
 prefs = EncryptedSharedPreferences.create(this, "aura_secure", mk,
 EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
 EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM);
-} catch (Exception e) {
-prefs = null;
-}
+} catch (Exception e) { prefs = null; }
 
 serverPort = startLocalServer();
 
@@ -126,28 +124,40 @@ ws.setCacheMode(WebSettings.LOAD_NO_CACHE);
 ws.setAllowFileAccess(false);
 ws.setAllowContentAccess(false);
 ws.setMediaPlaybackRequiresUserGesture(false);
-ws.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+ws.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
 ws.setSupportMultipleWindows(false);
 
 web.setWebChromeClient(new WebChromeClient());
 web.clearCache(true);
-
 web.addJavascriptInterface(new Bridge(), "Aura");
 
 web.setWebViewClient(new WebViewClient() {
 @Override
 public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest r) {
 Uri u = r.getUrl();
-if (u != null && "127.0.0.1".equals(u.getHost())) return false;
-return true;
+return !(u != null && "aura.local".equals(u.getHost()));
 }
 
 @Override
 public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
 Uri u = r.getUrl();
-if (u != null && "127.0.0.1".equals(u.getHost())) return null;
+if (u != null && "aura.local".equals(u.getHost())) {
+String path = u.getPath();
+if (path == null || path.isEmpty() || path.equals("/")) path = "/index.html";
+String asset = path.startsWith("/") ? path.substring(1) : path;
+try {
+InputStream is = getAssets().open(asset);
 Map<String, String> h = new HashMap<>();
-return new WebResourceResponse("text/plain", "utf-8", 403, "Forbidden", h,
+h.put("Access-Control-Allow-Origin", "*");
+h.put("Cache-Control", "no-store");
+return new WebResourceResponse(mime(asset), "utf-8", 200, "OK", h, is);
+} catch (IOException e) {
+Map<String, String> h = new HashMap<>();
+return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found", h,
+new ByteArrayInputStream("not found".getBytes(StandardCharsets.UTF_8)));
+}
+}
+return new WebResourceResponse("text/plain", "utf-8", 403, "Forbidden", new HashMap<>(),
 new ByteArrayInputStream(new byte[0]));
 }
 
@@ -157,34 +167,14 @@ String desc = error != null ? String.valueOf(error.getDescription()) : "unknown"
 String url = request != null && request.getUrl() != null ? request.getUrl().toString() : "";
 String html = "<html><body style='background:#09070F;color:#F5F0FF;font-family:sans-serif;padding:20px'>"
 + "<h3>Ошибка WebView</h3><p style='color:#FF6B81'>" + desc + "</p>"
-+ "<p style='color:#A69BB8;word-break:break-all'>URL: " + url + "</p>"
-+ "<p style='color:#A69BB8'>Сервер: " + lastServerError + "</p></body></html>";
-view.loadDataWithBaseURL(null, html, "text/html", "utf-8", null);
-}
-
-@Override
-public void onReceivedHttpError(WebView view, WebResourceRequest request, WebResourceResponse errorResponse) {
-String url = request != null && request.getUrl() != null ? request.getUrl().toString() : "";
-String html = "<html><body style='background:#09070F;color:#F5F0FF;font-family:sans-serif;padding:20px'>"
-+ "<h3>HTTP ошибка " + (errorResponse != null ? errorResponse.getStatusCode() : "") + "</h3>"
-+ "<p style='color:#FF6B81;word-break:break-all'>" + url + "</p></body></html>";
++ "<p style='color:#A69BB8;word-break:break-all'>" + url + "</p></body></html>";
 view.loadDataWithBaseURL(null, html, "text/html", "utf-8", null);
 }
 });
 
-if (serverPort > 0) {
-web.loadUrl("http://127.0.0.1:" + serverPort + "/index.html");
-} else {
-String errHtml = "<html><body style='background:#09070F;color:#F5F0FF;font-family:sans-serif;padding:20px'>"
-+ "<h3>Ошибка локального сервера</h3><p style='color:#FF6B81'>" + lastServerError + "</p></body></html>";
-web.loadDataWithBaseURL(null, errHtml, "text/html", "utf-8", null);
-}
-
-loadTflite();
-
-tts = new TextToSpeech(this, status -> {
-if (status == TextToSpeech.SUCCESS) ttsReady = true;
-});
+web.loadUrl(ORIGIN + "index.html");
+new Thread(() -> loadTflite()).start();
+tts = new TextToSpeech(this, status -> { if (status == TextToSpeech.SUCCESS) ttsReady = true; });
 }
 
 private int startLocalServer() {
@@ -201,9 +191,7 @@ while (serverSocket != null && !serverSocket.isClosed()) {
 try {
 Socket s = serverSocket.accept();
 new Thread(() -> handleClient(s)).start();
-} catch (Exception e) {
-break;
-}
+} catch (Exception e) { break; }
 }
 });
 accept.setDaemon(true);
@@ -212,9 +200,7 @@ lastServerError = "";
 } catch (Throwable e) {
 lastServerError = e.toString();
 portBox[0] = -1;
-} finally {
-latch.countDown();
-}
+} finally { latch.countDown(); }
 });
 t.setDaemon(true);
 t.start();
@@ -239,12 +225,6 @@ out.write("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\
 out.flush();
 }
 
-private String serverMime(String rel) {
-String m = mime(rel);
-if (m.startsWith("text/") || m.contains("javascript") || m.contains("json")) m += "; charset=utf-8";
-return m;
-}
-
 private void handleClient(Socket sock) {
 try {
 sock.setSoTimeout(15000);
@@ -265,8 +245,7 @@ int qi = target.indexOf('?');
 String path = qi >= 0 ? target.substring(0, qi) : target;
 if (path.isEmpty()) path = "/";
 
-String range = null;
-String line;
+String range = null, line;
 while ((line = readLine(in)) != null && !line.isEmpty()) {
 int c = line.indexOf(':');
 if (c > 0) {
@@ -279,8 +258,7 @@ if (k.equals("range")) range = v;
 if (path.equals("/qwen.gguf")) {
 File f = modelFile;
 if (f == null || !f.exists()) { write404(out); sock.close(); return; }
-long len = f.length();
-long start = 0, end = len - 1;
+long len = f.length(), start = 0, end = len - 1;
 boolean partial = false;
 if (range != null && range.startsWith("bytes=")) {
 String spec = range.substring(6);
@@ -305,9 +283,7 @@ sb.append("Content-Type: application/octet-stream\r\n");
 sb.append("Accept-Ranges: bytes\r\n");
 sb.append("Content-Length: ").append(count).append("\r\n");
 if (partial) sb.append("Content-Range: bytes ").append(start).append("-").append(end).append("/").append(len).append("\r\n");
-sb.append("Cache-Control: no-store\r\n");
-sb.append("Access-Control-Allow-Origin: *\r\n");
-sb.append("Connection: close\r\n\r\n");
+sb.append("Access-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n");
 out.write(sb.toString().getBytes(StandardCharsets.US_ASCII));
 try (FileInputStream fis = new FileInputStream(f)) {
 long skipped = 0;
@@ -330,34 +306,7 @@ out.flush();
 sock.close();
 return;
 }
-
-String rel;
-if (path.equals("/") || path.equals("/index.html")) rel = "index.html";
-else rel = path.startsWith("/") ? path.substring(1) : path;
-
-if (!rel.equals("index.html") && !rel.startsWith("wllama/")) {
 write404(out);
-sock.close();
-return;
-}
-try (InputStream ais = getAssets().open(rel)) {
-ByteArrayOutputStream baos = new ByteArrayOutputStream();
-byte[] buf = new byte[65536];
-int n;
-while ((n = ais.read(buf)) > 0) baos.write(buf, 0, n);
-byte[] data = baos.toByteArray();
-StringBuilder sb = new StringBuilder();
-sb.append("HTTP/1.1 200 OK\r\n");
-sb.append("Content-Type: ").append(serverMime(rel)).append("\r\n");
-sb.append("Content-Length: ").append(data.length).append("\r\n");
-sb.append("Cache-Control: no-store\r\n");
-sb.append("Connection: close\r\n\r\n");
-out.write(sb.toString().getBytes(StandardCharsets.US_ASCII));
-out.write(data);
-out.flush();
-} catch (Exception e) {
-write404(out);
-}
 sock.close();
 } catch (Exception ignored) {
 try { sock.close(); } catch (Exception ignored2) {}
@@ -387,18 +336,13 @@ while ((n = is.read(buf)) > 0) baos.write(buf, 0, n);
 is.close();
 byte[] bytes = baos.toByteArray();
 ByteBuffer buf2 = ByteBuffer.allocateDirect(bytes.length);
-buf2.put(bytes);
-buf2.rewind();
+buf2.put(bytes); buf2.rewind();
 tflite = new Interpreter(buf2);
-} catch (Exception e) {
-tflite = null;
-}
+} catch (Exception e) { tflite = null; }
 }
 
 private void pushJS(final String js) {
-runOnUiThread(() -> {
-if (web != null) web.evaluateJavascript(js, null);
-});
+runOnUiThread(() -> { if (web != null) web.evaluateJavascript(js, null); });
 }
 
 private void pushVoiceStatus(String msg) {
@@ -465,10 +409,7 @@ c.setRequestProperty("User-Agent", "Mozilla/5.0");
 c.connect();
 int code = c.getResponseCode();
 if (code >= 400) throw new IOException("HTTP " + code);
-long total = c.getContentLengthLong();
-long loaded = 0;
-long lastPush = 0;
-long lastTime = 0;
+long total = c.getContentLengthLong(), loaded = 0, lastPush = 0, lastTime = 0;
 try (InputStream in = c.getInputStream(); FileOutputStream out = new FileOutputStream(part)) {
 byte[] buf = new byte[65536];
 int n;
@@ -477,8 +418,7 @@ out.write(buf, 0, n);
 loaded += n;
 long now = System.currentTimeMillis();
 if (now - lastTime > 400 || loaded - lastPush > 2000000L) {
-lastTime = now;
-lastPush = loaded;
+lastTime = now; lastPush = loaded;
 pushJS("window.onModelProgress(" + loaded + "," + (total > 0 ? total : loaded) + ")");
 }
 }
@@ -615,9 +555,7 @@ try {
 Bitmap bmp = MediaStore.Images.Media.getBitmap(getContentResolver(), data.getData());
 sendPreview(bmp);
 classify(bmp);
-} catch (Exception e) {
-pushJS("window.onPhotoClass('Ошибка фото',0)");
-}
+} catch (Exception e) { pushJS("window.onPhotoClass('Ошибка фото',0)"); }
 }
 }
 
@@ -632,10 +570,7 @@ pushJS("window.onPhoto('data:image/jpeg;base64," + b64 + "')");
 }
 
 private void classify(Bitmap bitmap) {
-if (tflite == null) {
-pushJS("window.onPhotoClass('Модель не загружена',0)");
-return;
-}
+if (tflite == null) { pushJS("window.onPhotoClass('Модель не загружена',0)"); return; }
 try {
 Bitmap resized = Bitmap.createScaledBitmap(bitmap, 256, 256, true);
 ByteBuffer input = ByteBuffer.allocateDirect(1 * 256 * 256 * 3 * 4);
@@ -655,9 +590,7 @@ int best = 0;
 for (int i = 1; i < 3; i++) if (output[0][i] > output[0][best]) best = i;
 int conf = Math.round(output[0][best] * 100);
 pushJS("window.onPhotoClass(" + JSONObject.quote(names[best]) + "," + conf + ")");
-} catch (Exception e) {
-pushJS("window.onPhotoClass('Ошибка распознавания',0)");
-}
+} catch (Exception e) { pushJS("window.onPhotoClass('Ошибка распознавания',0)"); }
 }
 
 private void speakInternal(String text) {
@@ -679,9 +612,7 @@ if (v.isNetworkConnectionRequired()) continue;
 String n = v.getName().toLowerCase(Locale.ROOT);
 if (n.contains("female") || n.contains("ruf") || n.contains("sfl")
 || n.contains("sfg") || n.contains("amy") || n.contains("irina")
-|| n.contains("milena") || n.contains("voice")) {
-best = v; break;
-}
+|| n.contains("milena") || n.contains("voice")) { best = v; break; }
 }
 if (best != null) tts.setVoice(best);
 }
@@ -872,14 +803,10 @@ c.init(Cipher.ENCRYPT_MODE, key);
 byte[] iv = c.getIV();
 byte[] ct = c.doFinal(data);
 try (DataOutputStream dos = new DataOutputStream(new FileOutputStream(outFile))) {
-dos.writeInt(iv.length);
-dos.write(iv);
-dos.write(ct);
+dos.writeInt(iv.length); dos.write(iv); dos.write(ct);
 }
 return true;
-} catch (Exception e) {
-return false;
-}
+} catch (Exception e) { return false; }
 }
 
 private String vaultReadInternal(String name) {
@@ -898,9 +825,7 @@ c.init(Cipher.DECRYPT_MODE, vaultKey(), new GCMParameterSpec(128, iv));
 byte[] pt = c.doFinal(ct);
 return new String(pt, StandardCharsets.UTF_8);
 }
-} catch (Exception e) {
-return "";
-}
+} catch (Exception e) { return ""; }
 }
 
 private String vaultListInternal() {
@@ -924,9 +849,7 @@ private boolean vaultDeleteInternal(String name) {
 try {
 File f = new File(vaultDir(), sanitize(name) + ".enc");
 return f.exists() && f.delete();
-} catch (Exception e) {
-return false;
-}
+} catch (Exception e) { return false; }
 }
 
 private String vaultSearchInternal(String q) {
@@ -950,8 +873,7 @@ int from = Math.max(0, pos - 80);
 int to = Math.min(text.length(), pos + ql.length() + 120);
 String snip = text.substring(from, to).replace("\n", " ");
 JSONObject o = new JSONObject();
-o.put("name", name);
-o.put("snippet", snip);
+o.put("name", name); o.put("snippet", snip);
 arr.put(o);
 }
 } catch (Exception ignored) {}
@@ -966,11 +888,7 @@ if (fs != null) for (File f : fs) f.delete();
 private void clearAllInternal() {
 vaultClearInternal();
 if (prefs != null) prefs.edit().clear().apply();
-try {
-web.clearCache(true);
-web.clearHistory();
-WebStorage.getInstance().deleteAllData();
-} catch (Exception ignored) {}
+try { web.clearCache(true); web.clearHistory(); WebStorage.getInstance().deleteAllData(); } catch (Exception ignored) {}
 pushJS("if(window.onCleared)window.onCleared()");
 }
 
@@ -983,9 +901,7 @@ o.put("model", Build.MODEL);
 o.put("android", Build.VERSION.RELEASE);
 o.put("ramMb", memClass);
 return o.toString();
-} catch (Exception e) {
-return "{}";
-}
+} catch (Exception e) { return "{}"; }
 }
 
 @Override
