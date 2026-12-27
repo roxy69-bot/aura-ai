@@ -47,6 +47,9 @@ main{flex:1 1 auto;min-height:0;position:relative;overflow:hidden}
 .msg .meta{font-size:11px;color:var(--muted);margin-top:6px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .msg.user .meta{color:rgba(255,255,255,.78)}
 .msg .act{background:none;border:none;color:var(--accent);font-size:14px;padding:0 2px;cursor:pointer}
+.chips{display:flex;gap:6px;overflow-x:auto;padding:4px 10px 2px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:0 0 auto;font-size:12px;padding:6px 10px;border-radius:999px;background:var(--glass);border:1px solid var(--border);color:var(--text);cursor:pointer;white-space:nowrap}
 #chat-bottom{flex:0 0 auto;padding:4px 10px 8px;background:linear-gradient(transparent,var(--bg) 35%)}
 .voice-status{font-size:12px;color:var(--accent);padding:0 4px 4px;min-height:16px}
 .composer{display:flex;align-items:flex-end;gap:6px;background:var(--glass2);border:1px solid var(--border);border-radius:26px;padding:6px 8px}
@@ -62,7 +65,7 @@ body.kb-open nav{display:none}
 #settings-scroll{flex:1 1 auto;min-height:0;overflow-y:auto;padding:4px 0 20px}
 .card{margin:10px 12px;padding:14px;border-radius:20px;background:var(--glass);border:1px solid var(--border)}
 .row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:8px 0}
-.btn{padding:10px 16px;border-radius:14px;border:none;background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;font-weight:600;font-size:14px;cursor:pointer}
+.btn{padding:10px 14px;border-radius:14px;border:none;background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;font-weight:600;font-size:13px;cursor:pointer}
 .btn.ghost{background:var(--glass);color:var(--text);border:1px solid var(--border)}
 .btn.danger{background:var(--danger)}
 .btn:disabled{opacity:.5}
@@ -97,11 +100,17 @@ label.lbl{display:block;font-size:12px;color:var(--muted);margin:10px 0 4px}
 <main>
 <section class="tab active" id="tab-chat">
 <div id="chat-list"></div>
+<div class="chips">
+<button class="chip" data-task="story">📖 История</button>
+<button class="chip" data-task="code">💻 Программы</button>
+<button class="chip" data-task="doc">📄 Документы</button>
+<button class="chip" data-task="search">🔎 Поиск в интернете</button>
+</div>
 <div id="chat-bottom">
 <div class="voice-status" id="voice-status"></div>
 <div class="composer">
 <button class="icon-btn" id="btn-mic">🎙️</button>
-<textarea id="inp" rows="1" placeholder="Придумай историю..."></textarea>
+<textarea id="inp" rows="1" placeholder="Напиши запрос: история, код, документ или поиск..."></textarea>
 <button class="icon-btn" id="btn-photo">📷</button>
 <button class="icon-btn send" id="btn-send">➤</button>
 </div>
@@ -128,7 +137,7 @@ label.lbl{display:block;font-size:12px;color:var(--muted);margin:10px 0 4px}
 <button data-v="offline">Офлайн</button>
 <button data-v="online">Онлайн</button>
 </div>
-<div class="hint">Авто: обычные истории — локально, длинные и сложные — онлайн без ключей.</div>
+<div class="hint">Авто: истории, код, документы и поиск — через онлайн без ключей; офлайн — локальная 0.5B модель.</div>
 </div>
 
 <div class="card">
@@ -146,14 +155,38 @@ label.lbl{display:block;font-size:12px;color:var(--muted);margin:10px 0 4px}
 </div>
 
 <div class="card">
-<div style="font-weight:700">Голос Aura</div>
+<div style="font-weight:700">Голос Aura (2 RU + 2 EN)</div>
 <div class="row">
-<span>Озвучивать ответы (женский голос)</span>
+<span>Озвучивать ответы</span>
 <input type="checkbox" id="chk-speak" style="width:22px;height:22px">
 </div>
-<label class="lbl">Голос</label>
-<select id="voice-select"><option value="">Авто (женский)</option></select>
-<div class="hint">Распознавание — офлайн Vosk (ru), озвучка — локальный системный голос.</div>
+
+<label class="lbl">🇷🇺 Русский голос 1</label>
+<div class="row">
+<select id="v-ru1"></select>
+<button class="btn ghost" onclick="testVoiceSlot('ru1','Привет! Я Aura AI. Приятно познакомиться.')">▶</button>
+</div>
+
+<label class="lbl">🇷🇺 Русский голос 2</label>
+<div class="row">
+<select id="v-ru2"></select>
+<button class="btn ghost" onclick="testVoiceSlot('ru2','Привет! Я Aura AI. Вторая история начинается здесь.')">▶</button>
+</div>
+
+<label class="lbl">🇬🇧 English voice 1</label>
+<div class="row">
+<select id="v-en1"></select>
+<button class="btn ghost" onclick="testVoiceSlot('en1','Hello! I am Aura AI. Nice to meet you.')">▶</button>
+</div>
+
+<label class="lbl">🇬🇧 English voice 2</label>
+<div class="row">
+<select id="v-en2"></select>
+<button class="btn ghost" onclick="testVoiceSlot('en2','Hello! I am Aura AI. Let us write a new story.')">▶</button>
+</div>
+
+<button class="btn ghost" style="margin-top:8px;width:100%" onclick="Aura.openTtsSettings()">Открыть настройки голосов Android (HD голоса)</button>
+<div class="hint">В настройках Android TTS можно скачать HD-голоса Google (ru-RU и en-US) — они появятся в списках выше.</div>
 </div>
 
 <div class="card">
@@ -180,7 +213,7 @@ label.lbl{display:block;font-size:12px;color:var(--muted);margin:10px 0 4px}
 • Внешние запросы WebView заблокированы.<br>
 • Отладка WebView отключена, бэкап выключен.<br>
 • Vault шифруется AES-256.<br>
-• Онлайн отправляет запрос во внешний сервис, офлайн — никуда.
+• Онлайн-режим отправляет текст в бесплатные онлайн-сервисы, офлайн — никуда.
 </div>
 <button class="btn danger" style="margin-top:12px" id="btn-clear-all">Удалить все данные приложения</button>
 <div class="small" id="app-info" style="margin-top:10px"></div>
@@ -236,6 +269,8 @@ let autoSpeak = localStorage.getItem('aura_speak') === '1';
 let messages = JSON.parse(localStorage.getItem('aura_chat') || '[]');
 let listening = false, wllama = null, offlineReady = false, offlineLoading = false, generating = false;
 let pendingImage = null, pendingClass = '';
+let activeTask = '';
+let voicesCache = [];
 
 function applyTheme(){
 let t = theme;
@@ -277,12 +312,24 @@ updateStatus();
 });
 document.querySelectorAll('#seg-mode button').forEach(x => x.classList.toggle('on', x.dataset.v === mode));
 
+document.querySelectorAll('.chip').forEach(ch => {
+ch.onclick = () => {
+activeTask = ch.dataset.task;
+const inp = $('inp');
+if (activeTask === 'story' && !inp.value) inp.value = 'Придумай увлекательную историю: ';
+if (activeTask === 'code' && !inp.value) inp.value = 'Напиши программу на Java: ';
+if (activeTask === 'doc' && !inp.value) inp.value = 'Составь документ: ';
+if (activeTask === 'search' && !inp.value) inp.value = 'Найди в интернете: ';
+inp.focus();
+};
+});
+
 function esc(s){ return String(s).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
 function renderChat(){
 const list = $('chat-list');
 list.innerHTML = '';
 if (!messages.length) {
-list.innerHTML = '<div class="msg ai">Привет! Я Aura AI — писательница и рассказчица. Могу придумать вымышленную историю, описать фото, запомнить важное в Vault и озвучить ответ.<div class="meta"><span>✦ Aura</span></div></div>';
+list.innerHTML = '<div class="msg ai">Привет! Я Aura AI. Умею писать вымышленные истории, программы и документы, распознавать фото, искать информацию в интернете и озвучивать ответы.<div class="meta"><span>✦ Aura</span></div></div>';
 return;
 }
 for (const m of messages) {
@@ -305,9 +352,34 @@ renderChat();
 
 function saveChat(){ if (messages.length > 30) messages = messages.slice(-30); localStorage.setItem('aura_chat', JSON.stringify(messages)); }
 function addMsg(role, text, extra={}){ messages.push({ role, text, ...extra }); saveChat(); renderChat(); }
-function isComplex(text){
-if (text.length > 220) return true;
-return /реши|докажи|проанализ|код|сравни|почему|объясни|логик|математ|вычисл|переведи|эссе|статья|план|стратег|истори|рассказ|сказк|сюжет|персонаж|code|explain|solve|analyze|compare|why|math|debug|function|class|script|logic|story/i.test(text);
+
+function detectLang(text){
+const cyr = (text.match(/[а-яА-ЯёЁ]/g) || []).length;
+const lat = (text.match(/[a-zA-Z]/g) || []).length;
+return cyr >= lat ? 'ru' : 'en';
+}
+
+function isCodeRequest(t){ return /код|программ|скрипт|функци|класс|ошибк|java|python|kotlin|html|css|javascript|js|sql|api|debug|code|function|script|program/i.test(t); }
+function isDocRequest(t){ return /документ|письм|заявлен|резюме|договор|статья|эссе|реферат|план|инструкц|сократи|перепиши|переведи|документ|document|letter|resume|essay|summar/i.test(t); }
+function isStoryRequest(t){ return /истори|рассказ|сказк|сюжет|персонаж|роман|повест|story|tale|fiction|novel|character/i.test(t); }
+function isSearchRequest(t){ return /найди|поиск|что такое|кто такой|кто такая|где находится|новости|погода|курс|search|who is|what is|find|latest|news/i.test(t); }
+
+function buildSystemPrompt(userText){
+const lang = detectLang(userText);
+let role = 'Ты Aura AI — универсальный интеллектуальный помощник. Твоё имя строго Aura AI, никогда не называй себя Nemotron, GPT, Llama или иным именем.';
+if (isStoryRequest(userText) || activeTask === 'story') {
+role += ' Ты талантливая писательница и рассказчица. Создавай яркие, образные, увлекательные вымышленные истории с живыми диалогами, характерами и сюжетными поворотами.';
+} else if (isCodeRequest(userText) || activeTask === 'code') {
+role += ' Ты опытный программист. Пиши чистый, рабочий, хорошо прокомментированный код, объясняй решение и указывай зависимости.';
+} else if (isDocRequest(userText) || activeTask === 'doc') {
+role += ' Ты профессиональный редактор и делопроизводитель. Составляй чёткие структурированные документы, письма, статьи, планы и резюме.';
+}
+if (lang === 'ru') {
+role += ' КРИТИЧЕСКОЕ ТРЕБОВАНИЕ: отвечай ИСКЛЮЧИТЕЛЬНО на русском языке. Не используй английские предложения или фразы, кроме названий языков программирования и технических терминов по необходимости.';
+} else {
+role += ' CRITICAL REQUIREMENT: respond EXCLUSIVELY in English. Do not mix other languages unless asked for code/translation.';
+}
+return role;
 }
 
 function callOnline(msgs){
@@ -321,6 +393,20 @@ if (window._onlineResolve) {
 const r = window._onlineResolve, j = window._onlineReject;
 window._onlineResolve = null; window._onlineReject = null;
 if (ok) r(text); else j(new Error(err || 'Ошибка онлайн-ответа'));
+}
+};
+
+function callSearch(query){
+return new Promise((resolve) => {
+window._searchResolve = resolve;
+Aura.webSearch(query);
+});
+}
+window.onSearchResult = (json, ok) => {
+if (window._searchResolve) {
+const r = window._searchResolve;
+window._searchResolve = null;
+try { r(JSON.parse(json || '[]')); } catch(e) { r([]); }
 }
 };
 
@@ -341,7 +427,7 @@ await wllama.loadModelFromUrl(BASE + '/qwen.gguf', { nCtx: 2048, nThreads: 1 });
 offlineReady = true;
 } catch (e) {
 offlineReady = false;
-alert('Не удалось загрузить модель в память: ' + (e.message || e));
+alert('Не удалось загрузить модель в память: ' + (e && e.message ? e.message : e));
 } finally { offlineLoading = false; updateStatus(); }
 }
 async function unloadOffline(){
@@ -350,7 +436,7 @@ try { await wllama.exit(); } catch(e){}
 wllama = null; offlineReady = false; updateStatus();
 }
 function buildQwenPrompt(userText, rag){
-let sys = 'Ты Aura AI — талантливая писательница и рассказчица. Твоя специализация — создание увлекательных вымышленных историй на русском и английском языках. Пиши ярко, образно, с живыми диалогами и неожиданными поворотами. Никогда не называй себя другим именем.';
+let sys = buildSystemPrompt(userText);
 if (rag) sys += '\n\nФрагменты из Aura Vault:\n' + rag;
 const hist = messages.slice(-4).map(m => `<|im_start|>${m.role==='ai'?'assistant':'user'}\n${m.text}<|im_end|>`).join('\n');
 return `<|im_start|>system\n${sys}<|im_end|>\n` + hist + `\n<|im_start|>user\n${userText}<|im_end|>\n<|im_start|>assistant\n`;
@@ -397,27 +483,41 @@ $('chat-list').appendChild(aiDiv); scrollChat(); currentStreamEl = content;
 
 let rag = getRag(text), src = '', finalText = '';
 try {
-const useOnline = (mode === 'online') || (mode === 'auto' && (img || !offlineReady || isComplex(text)));
+const wantSearch = activeTask === 'search' || (text && isSearchRequest(text));
+let searchSnippets = '';
+if (wantSearch && text) {
+$('voice-status').textContent = 'Поиск в интернете...';
+const res = await callSearch(text.replace(/^(найди|поиск|search)\s*/i, ''));
+$('voice-status').textContent = '';
+if (res && res.length) {
+searchSnippets = res.slice(0, 4).map((r, i) => `${i+1}. ${r.title}: ${r.snippet} (${r.url})`).join('\n');
+}
+}
+
+const useOnline = (mode === 'online') || wantSearch || (mode === 'auto' && (img || !offlineReady || isCodeRequest(text) || isDocRequest(text) || isStoryRequest(text) || text.length > 80));
 if (useOnline) {
-src = 'Онлайн';
-const sys = 'Ты Aura AI — талантливая писательница и рассказчица. Твоя специализация — создание увлекательных вымышленных историй на русском и английском языках. Пиши ярко, образно, с живыми диалогами и неожиданными поворотами. Отвечай на языке пользователя и всегда представляйся только как Aura AI.';
+src = wantSearch ? 'Онлайн · Поиск' : 'Онлайн';
+let sys = buildSystemPrompt(text || 'Опиши фото');
+if (searchSnippets) sys += '\n\nРезультаты поиска в интернете (используй их для ответа):\n' + searchSnippets;
 const hist = messages.slice(-6).map(m => ({ role: m.role === 'ai' ? 'assistant' : 'user', content: m.text }));
 let userContent;
 if (img && cls) userContent = [{ type:'text', text:(text||'Что на фото?')+' (локальный классификатор: '+cls+')' }, { type:'image_url', image_url:{ url: img } }];
 else if (img) userContent = [{ type:'text', text:text||'Что на фото?' }, { type:'image_url', image_url:{ url: img } }];
-else userContent = text;
+else userContent = text || 'Привет';
 finalText = await callOnline([{ role:'system', content: sys }, ...hist, { role:'user', content: userContent }]);
 } else {
 if (!offlineReady) { finalText = 'Офлайн-модель не загружена в память. Скачайте и загрузите её в Настройках, либо включите Онлайн.'; src = 'подсказка'; }
 else { src = 'Офлайн · 0.5B'; finalText = await askOffline(text || 'Опиши фото', rag); }
 }
 } catch (e) {
-if (mode === 'auto' && offlineReady && src === 'Онлайн') {
+if (mode === 'auto' && offlineReady && src.startsWith('Онлайн')) {
 try { src = 'Офлайн (fallback)'; finalText = await askOffline(text, rag); }
 catch(e2) { finalText = 'Ошибка: ' + (e.message || e); }
 } else finalText = 'Ошибка: ' + (e.message || e);
 }
 
+finalText = String(finalText || '').replace(/nemotron/ig, 'Aura AI');
+activeTask = '';
 content.classList.remove('typing'); content.textContent = finalText;
 meta.innerHTML = `<span>✦ Aura${src ? ' · '+esc(src) : ''}</span>` + (rag ? '<span>📚 Vault</span>' : '');
 const spk = document.createElement('button'); spk.className = 'act'; spk.textContent = '🔊';
@@ -468,22 +568,35 @@ $('btn-delete-model').onclick = () => { if (!confirm('Удалить файл м
 const speakChk = $('chk-speak'); speakChk.checked = autoSpeak;
 speakChk.onchange = () => { autoSpeak = speakChk.checked; localStorage.setItem('aura_speak', autoSpeak ? '1' : '0'); };
 
-function loadVoices(){
+function populateVoices(){
 try {
-const arr = JSON.parse(Aura.listVoices() || '[]');
-const sel = $('voice-select');
-sel.innerHTML = '<option value="">Авто (женский)</option>';
-arr.forEach(v => {
-if (v.network) return;
+voicesCache = JSON.parse(Aura.listVoices() || '[]');
+} catch(e) { voicesCache = []; }
+const slots = ['ru1','ru2','en1','en2'];
+slots.forEach(slot => {
+const sel = $('v-' + slot);
+if (!sel) return;
+const lang = slot.startsWith('ru') ? 'ru' : 'en';
+sel.innerHTML = '<option value="">Авто (лучший)</option>';
+voicesCache.filter(v => v.lang === lang).forEach(v => {
 const opt = document.createElement('option');
 opt.value = v.name;
-opt.textContent = v.name + ' (' + v.locale + ')';
+opt.textContent = v.name + (v.network ? ' · HD' : '') + ' (' + v.locale + ')';
 sel.appendChild(opt);
 });
-sel.onchange = () => Aura.setVoice(sel.value);
-} catch(e){}
+const saved = Aura.getVoiceSlot(slot) || '';
+if (saved) sel.value = saved;
+sel.onchange = () => Aura.setVoiceSlot(slot, sel.value);
+});
 }
-setTimeout(loadVoices, 1200);
+window.onTtsReady = () => { populateVoices(); };
+setTimeout(populateVoices, 1500);
+
+window.testVoiceSlot = (slot, text) => {
+const sel = $('v-' + slot);
+const name = sel ? sel.value : '';
+Aura.testVoice(text, name);
+};
 
 $('vault-limit').value = Aura.getVaultLimitMb();
 $('btn-vault-limit').onclick = () => { const v=Math.max(512,Math.min(5120,parseInt($('vault-limit').value||'2048',10))); Aura.setVaultLimitMb(v); $('vault-limit').value=v; alert('Лимит Vault: '+v+' МБ'); };
@@ -531,7 +644,7 @@ messages=[]; localStorage.removeItem('aura_chat'); renderChat(); Aura.clearAll()
 };
 window.onCleared = () => { messages=[]; renderChat(); renderVaultList(); updateStatus(); };
 try { $('app-info').textContent = 'Aura AI · версия ' + Aura.appVersion(); } catch(e){}
-updateStatus(); renderVaultList();
+updateStatus(); renderVaultList(); populateVoices();
 </script>
 </body>
 </html>
