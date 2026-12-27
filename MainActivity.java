@@ -10,6 +10,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.MediaStore;
+import android.provider.Settings;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.Voice;
 import android.util.Base64;
@@ -35,23 +36,19 @@ import org.vosk.Recognizer;
 import org.vosk.android.RecognitionListener;
 import org.vosk.android.SpeechService;
 
-import java.io.BufferedInputStream;
-import java.io.BufferedOutputStream;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
-import java.net.InetAddress;
-import java.net.ServerSocket;
-import java.net.Socket;
-import java.net.URI;
 import java.net.URL;
+import java.net.URLDecoder;
 import java.net.URLEncoder;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -61,8 +58,8 @@ import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.TimeUnit;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
@@ -87,9 +84,27 @@ private static final int REQ_PICK = 100;
 private static final int REQ_MIC = 101;
 private static final String ORIGIN = "https://aura.local/";
 private File modelFile;
-private ServerSocket serverSocket;
-private int serverPort = -1;
-private String lastServerError = "";
+
+static class LimitedInputStream extends FilterInputStream {
+private long remaining;
+LimitedInputStream(InputStream in, long limit) {
+super(in);
+this.remaining = limit;
+}
+@Override public int read() throws IOException {
+if (remaining <= 0) return -1;
+int b = super.read();
+if (b >= 0) remaining--;
+return b;
+}
+@Override public int read(byte[] b, int off, int len) throws IOException {
+if (remaining <= 0) return -1;
+int toRead = (int) Math.min(len, remaining);
+int n = super.read(b, off, toRead);
+if (n > 0) remaining -= n;
+return n;
+}
+}
 
 @Override
 protected void onCreate(Bundle b) {
@@ -105,8 +120,6 @@ prefs = EncryptedSharedPreferences.create(this, "aura_secure", mk,
 EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
 EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM);
 } catch (Exception e) { prefs = null; }
-
-serverPort = startLocalServer();
 
 web = new WebView(this);
 setContentView(web);
@@ -140,125 +153,32 @@ return !(u != null && "aura.local".equals(u.getHost()));
 @Override
 public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
 Uri u = r.getUrl();
-if (u != null && "aura.local".equals(u.getHost())) {
-String path = u.getPath();
-if (path == null || path.isEmpty() || path.equals("/")) path = "/index.html";
-String asset = path.startsWith("/") ? path.substring(1) : path;
-try {
-InputStream is = getAssets().open(asset);
-Map<String, String> h = new HashMap<>();
-h.put("Access-Control-Allow-Origin", "*");
-h.put("Cache-Control", "no-store");
-return new WebResourceResponse(mime(asset), "utf-8", 200, "OK", h, is);
-} catch (IOException e) {
-Map<String, String> h = new HashMap<>();
-return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found", h,
-new ByteArrayInputStream("not found".getBytes(StandardCharsets.UTF_8)));
-}
-}
+if (u == null || !"aura.local".equals(u.getHost())) {
 return new WebResourceResponse("text/plain", "utf-8", 403, "Forbidden", new HashMap<>(),
 new ByteArrayInputStream(new byte[0]));
 }
-
-@Override
-public void onReceivedError(WebView view, WebResourceRequest request, android.webkit.WebResourceError error) {
-String desc = error != null ? String.valueOf(error.getDescription()) : "unknown";
-String url = request != null && request.getUrl() != null ? request.getUrl().toString() : "";
-String html = "<html><body style='background:#09070F;color:#F5F0FF;font-family:sans-serif;padding:20px'>"
-+ "<h3>Ошибка WebView</h3><p style='color:#FF6B81'>" + desc + "</p>"
-+ "<p style='color:#A69BB8;word-break:break-all'>" + url + "</p></body></html>";
-view.loadDataWithBaseURL(null, html, "text/html", "utf-8", null);
-}
-});
-
-web.loadUrl(ORIGIN + "index.html");
-new Thread(() -> loadTflite()).start();
-tts = new TextToSpeech(this, status -> { if (status == TextToSpeech.SUCCESS) ttsReady = true; });
-}
-
-private int startLocalServer() {
-final int[] portBox = {-1};
-final CountDownLatch latch = new CountDownLatch(1);
-Thread t = new Thread(() -> {
-try {
-InetAddress loop = InetAddress.getByAddress(new byte[]{127, 0, 0, 1});
-serverSocket = new ServerSocket(0, 16, loop);
-serverSocket.setReuseAddress(true);
-portBox[0] = serverSocket.getLocalPort();
-Thread accept = new Thread(() -> {
-while (serverSocket != null && !serverSocket.isClosed()) {
-try {
-Socket s = serverSocket.accept();
-new Thread(() -> handleClient(s)).start();
-} catch (Exception e) { break; }
-}
-});
-accept.setDaemon(true);
-accept.start();
-lastServerError = "";
-} catch (Throwable e) {
-lastServerError = e.toString();
-portBox[0] = -1;
-} finally { latch.countDown(); }
-});
-t.setDaemon(true);
-t.start();
-try { latch.await(4, TimeUnit.SECONDS); } catch (Exception ignored) {}
-return portBox[0];
-}
-
-private String readLine(InputStream in) throws IOException {
-ByteArrayOutputStream baos = new ByteArrayOutputStream();
-int c;
-while ((c = in.read()) != -1) {
-if (c == '\n') break;
-if (c != '\r') baos.write(c);
-if (baos.size() > 8192) break;
-}
-if (c == -1 && baos.size() == 0) return null;
-return new String(baos.toByteArray(), StandardCharsets.ISO_8859_1);
-}
-
-private void write404(OutputStream out) throws IOException {
-out.write("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".getBytes(StandardCharsets.US_ASCII));
-out.flush();
-}
-
-private void handleClient(Socket sock) {
-try {
-sock.setSoTimeout(15000);
-InputStream in = new BufferedInputStream(sock.getInputStream());
-OutputStream out = new BufferedOutputStream(sock.getOutputStream());
-String reqLine = readLine(in);
-if (reqLine == null) { sock.close(); return; }
-String[] parts = reqLine.split(" ");
-String target = parts.length > 1 ? parts[1] : "/";
-if (target.startsWith("http://") || target.startsWith("https://")) {
-try {
-URI uri = new URI(target);
-String rp = uri.getRawPath();
-target = (rp == null || rp.isEmpty()) ? "/" : rp;
-} catch (Exception ignored) {}
-}
-int qi = target.indexOf('?');
-String path = qi >= 0 ? target.substring(0, qi) : target;
-if (path.isEmpty()) path = "/";
-
-String range = null, line;
-while ((line = readLine(in)) != null && !line.isEmpty()) {
-int c = line.indexOf(':');
-if (c > 0) {
-String k = line.substring(0, c).trim().toLowerCase(Locale.ROOT);
-String v = line.substring(c + 1).trim();
-if (k.equals("range")) range = v;
-}
-}
+String path = u.getPath();
+if (path == null || path.isEmpty() || path.equals("/")) path = "/index.html";
 
 if (path.equals("/qwen.gguf")) {
-File f = modelFile;
-if (f == null || !f.exists()) { write404(out); sock.close(); return; }
-long len = f.length(), start = 0, end = len - 1;
+try {
+if (modelFile == null || !modelFile.exists()) {
+return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found", new HashMap<>(),
+new ByteArrayInputStream("model not found".getBytes(StandardCharsets.UTF_8)));
+}
+long len = modelFile.length();
+long start = 0, end = len - 1;
 boolean partial = false;
+Map<String, String> reqH = r.getRequestHeaders();
+String range = null;
+if (reqH != null) {
+for (Map.Entry<String, String> en : reqH.entrySet()) {
+if (en.getKey() != null && en.getKey().equalsIgnoreCase("range")) {
+range = en.getValue();
+break;
+}
+}
+}
 if (range != null && range.startsWith("bytes=")) {
 String spec = range.substring(6);
 int dash = spec.indexOf('-');
@@ -276,40 +196,64 @@ partial = true;
 }
 }
 long count = end - start + 1;
-StringBuilder sb = new StringBuilder();
-sb.append(partial ? "HTTP/1.1 206 Partial Content\r\n" : "HTTP/1.1 200 OK\r\n");
-sb.append("Content-Type: application/octet-stream\r\n");
-sb.append("Accept-Ranges: bytes\r\n");
-sb.append("Content-Length: ").append(count).append("\r\n");
-if (partial) sb.append("Content-Range: bytes ").append(start).append("-").append(end).append("/").append(len).append("\r\n");
-sb.append("Access-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n");
-out.write(sb.toString().getBytes(StandardCharsets.US_ASCII));
-try (FileInputStream fis = new FileInputStream(f)) {
+FileInputStream fis = new FileInputStream(modelFile);
 long skipped = 0;
 while (skipped < start) {
 long s = fis.skip(start - skipped);
 if (s <= 0) break;
 skipped += s;
 }
-byte[] buf = new byte[65536];
-long left = count;
-while (left > 0) {
-int toRead = (int) Math.min(buf.length, left);
-int n = fis.read(buf, 0, toRead);
-if (n <= 0) break;
-out.write(buf, 0, n);
-left -= n;
+LimitedInputStream lis = new LimitedInputStream(fis, count);
+Map<String, String> h = new HashMap<>();
+h.put("Access-Control-Allow-Origin", "*");
+h.put("Accept-Ranges", "bytes");
+h.put("Cache-Control", "no-store");
+h.put("Content-Length", String.valueOf(count));
+if (partial) {
+h.put("Content-Range", "bytes " + start + "-" + end + "/" + len);
+return new WebResourceResponse("application/octet-stream", null, 206, "Partial Content", h, lis);
+}
+return new WebResourceResponse("application/octet-stream", null, 200, "OK", h, lis);
+} catch (Exception e) {
+return new WebResourceResponse("text/plain", "utf-8", 500, "Error", new HashMap<>(),
+new ByteArrayInputStream(("model error: " + e).getBytes(StandardCharsets.UTF_8)));
 }
 }
-out.flush();
-sock.close();
-return;
+
+String asset = path.startsWith("/") ? path.substring(1) : path;
+try {
+InputStream is = getAssets().open(asset);
+Map<String, String> h = new HashMap<>();
+h.put("Access-Control-Allow-Origin", "*");
+h.put("Cache-Control", "no-store");
+h.put("Cross-Origin-Opener-Policy", "same-origin");
+h.put("Cross-Origin-Embedder-Policy", "require-corp");
+return new WebResourceResponse(mime(asset), "utf-8", 200, "OK", h, is);
+} catch (IOException e) {
+return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found", new HashMap<>(),
+new ByteArrayInputStream("not found".getBytes(StandardCharsets.UTF_8)));
 }
-write404(out);
-sock.close();
-} catch (Exception ignored) {
-try { sock.close(); } catch (Exception ignored2) {}
 }
+
+@Override
+public void onReceivedError(WebView view, WebResourceRequest request, android.webkit.WebResourceError error) {
+String desc = error != null ? String.valueOf(error.getDescription()) : "unknown";
+String url = request != null && request.getUrl() != null ? request.getUrl().toString() : "";
+String html = "<html><body style='background:#09070F;color:#F5F0FF;font-family:sans-serif;padding:20px'>"
++ "<h3>Ошибка WebView</h3><p style='color:#FF6B81'>" + desc + "</p>"
++ "<p style='color:#A69BB8;word-break:break-all'>" + url + "</p></body></html>";
+view.loadDataWithBaseURL(null, html, "text/html", "utf-8", null);
+}
+});
+
+web.loadUrl(ORIGIN + "index.html");
+new Thread(() -> loadTflite()).start();
+tts = new TextToSpeech(this, status -> {
+if (status == TextToSpeech.SUCCESS) {
+ttsReady = true;
+pushJS("if(window.onTtsReady)window.onTtsReady()");
+}
+});
 }
 
 private String mime(String path) {
@@ -350,7 +294,7 @@ pushJS("window.onVoiceStatus(" + JSONObject.quote(msg) + ")");
 
 public class Bridge {
 @JavascriptInterface public boolean modelExists() { return modelFile != null && modelFile.exists(); }
-@JavascriptInterface public String baseUrl() { return "http://127.0.0.1:" + serverPort; }
+@JavascriptInterface public String baseUrl() { return "https://aura.local"; }
 @JavascriptInterface public void downloadModel() { new Thread(() -> downloadModelInternal()).start(); }
 @JavascriptInterface public void deleteModel() {
 if (modelFile != null && modelFile.exists()) modelFile.delete();
@@ -359,6 +303,9 @@ if (part.exists()) part.delete();
 }
 @JavascriptInterface public void onlineChat(String messagesJson) {
 new Thread(() -> onlineChatInternal(messagesJson)).start();
+}
+@JavascriptInterface public void webSearch(String query) {
+new Thread(() -> webSearchInternal(query)).start();
 }
 @JavascriptInterface public void pickImage() {
 runOnUiThread(() -> {
@@ -369,7 +316,7 @@ startActivityForResult(i, REQ_PICK);
 }
 @JavascriptInterface public void startVoice() { runOnUiThread(() -> startVoiceInternal()); }
 @JavascriptInterface public void stopVoice() { runOnUiThread(() -> stopVoiceInternal()); }
-@JavascriptInterface public void speak(String text) { runOnUiThread(() -> speakInternal(text)); }
+@JavascriptInterface public void speak(String text) { runOnUiThread(() -> speakInternal(text, null)); }
 @JavascriptInterface public void speakStop() { runOnUiThread(() -> { if (tts != null) tts.stop(); }); }
 @JavascriptInterface public void setVaultLimitMb(int mb) { if (prefs != null) prefs.edit().putInt("vault_limit_mb", mb).apply(); }
 @JavascriptInterface public int getVaultLimitMb() { return prefs != null ? prefs.getInt("vault_limit_mb", 2048) : 2048; }
@@ -383,9 +330,8 @@ startActivityForResult(i, REQ_PICK);
 
 @JavascriptInterface
 public String appVersion() {
-try {
-return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
-} catch (Exception e) { return "1.0"; }
+try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; }
+catch (Exception e) { return "1.0"; }
 }
 
 @JavascriptInterface
@@ -401,7 +347,10 @@ if (!"ru".equals(lang) && !"en".equals(lang)) continue;
 JSONObject o = new JSONObject();
 o.put("name", v.getName());
 o.put("locale", v.getLocale().toString());
+o.put("lang", lang);
 o.put("network", v.isNetworkConnectionRequired());
+o.put("quality", v.getQuality());
+o.put("latency", v.getLatency());
 arr.put(o);
 }
 } catch (Exception ignored) {}
@@ -409,8 +358,26 @@ return arr.toString();
 }
 
 @JavascriptInterface
-public void setVoice(String name) {
-if (prefs != null) prefs.edit().putString("tts_voice", name).apply();
+public void setVoiceSlot(String slot, String name) {
+if (prefs != null) prefs.edit().putString("voice_" + slot, name == null ? "" : name).apply();
+}
+
+@JavascriptInterface
+public String getVoiceSlot(String slot) {
+return prefs != null ? prefs.getString("voice_" + slot, "") : "";
+}
+
+@JavascriptInterface
+public void testVoice(String text, String voiceName) {
+runOnUiThread(() -> speakInternal(text, voiceName));
+}
+
+@JavascriptInterface
+public void openTtsSettings() {
+runOnUiThread(() -> {
+try { startActivity(new Intent(Settings.ACTION_TTS_SETTINGS)); }
+catch (Exception ignored) {}
+});
 }
 }
 
@@ -506,24 +473,6 @@ if (code >= 400) throw new IOException("HTTP " + code);
 return body;
 }
 
-private String postKeyless(String json) throws Exception {
-HttpURLConnection c = (HttpURLConnection) new URL("https://keylessai.thryx.workers.dev/v1/chat/completions").openConnection();
-c.setRequestMethod("POST");
-c.setDoOutput(true);
-c.setConnectTimeout(30000);
-c.setReadTimeout(90000);
-c.setRequestProperty("Content-Type", "application/json");
-c.setRequestProperty("User-Agent", "Mozilla/5.0");
-byte[] data = json.getBytes(StandardCharsets.UTF_8);
-c.setFixedLengthStreamingMode(data.length);
-try (OutputStream os = c.getOutputStream()) { os.write(data); }
-int code = c.getResponseCode();
-InputStream is = code >= 400 ? c.getErrorStream() : c.getInputStream();
-String body = readStream(is, 4 * 1024 * 1024);
-if (code >= 400) throw new IOException("Keyless HTTP " + code);
-return body;
-}
-
 private String readStream(InputStream is, int max) throws IOException {
 if (is == null) return "";
 ByteArrayOutputStream b = new ByteArrayOutputStream();
@@ -573,30 +522,48 @@ private void onlineChatInternal(String messagesJson) {
 try {
 JSONArray msgs = new JSONArray(messagesJson);
 boolean hasImage = messagesJson.contains("image_url");
-JSONObject body = new JSONObject();
-body.put("model", "openai");
-body.put("messages", msgs);
-body.put("referrer", "aura-ai");
-String resp = null;
 String lastErr = "";
+String resp = null;
+
+JSONObject pBody = new JSONObject();
+pBody.put("model", "openai");
+pBody.put("messages", msgs);
+pBody.put("referrer", "aura-ai");
+
 try {
-resp = postJson("https://text.pollinations.ai/openai?referrer=aura-ai", body.toString());
+resp = postJson("https://text.pollinations.ai/openai?referrer=aura-ai", pBody.toString());
 } catch (Exception e1) {
 lastErr = e1.getMessage() == null ? e1.toString() : e1.getMessage();
-if (!hasImage) {
-try { resp = postKeyless(body.toString()); }
-catch (Exception e2) { lastErr += "; Keyless: " + (e2.getMessage() == null ? e2.toString() : e2.getMessage()); }
+}
+
+if (resp == null) {
+try {
+JSONObject hBody = new JSONObject();
+hBody.put("messages", msgs);
+resp = postJson("https://ai.hackclub.com/chat/completions", hBody.toString());
+} catch (Exception e2) {
+lastErr += "; HackClub: " + (e2.getMessage() == null ? e2.toString() : e2.getMessage());
 }
 }
+
+if (resp == null) {
+try {
+resp = postJson("https://keylessai.thryx.workers.dev/v1/chat/completions", pBody.toString());
+} catch (Exception e3) {
+lastErr += "; Keyless: " + (e3.getMessage() == null ? e3.toString() : e3.getMessage());
+}
+}
+
 if (resp == null && !hasImage) {
 try {
 String prompt = lastUserText(msgs);
 if (prompt.length() > 1500) prompt = prompt.substring(0, 1500);
 resp = getText("https://text.pollinations.ai/" + URLEncoder.encode(prompt, "UTF-8") + "?referrer=aura-ai");
-} catch (Exception e3) {
-lastErr += "; GET: " + (e3.getMessage() == null ? e3.toString() : e3.getMessage());
+} catch (Exception e4) {
+lastErr += "; GET: " + (e4.getMessage() == null ? e4.toString() : e4.getMessage());
 }
 }
+
 if (resp == null) throw new IOException(lastErr.isEmpty() ? "Нет доступных онлайн-каналов" : lastErr);
 String text = extractText(resp);
 if (text == null || text.trim().isEmpty()) throw new IOException("Пустой ответ");
@@ -604,6 +571,74 @@ pushJS("window.onOnlineResult(" + JSONObject.quote(text) + ",true," + JSONObject
 } catch (Exception e) {
 String msg = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
 pushJS("window.onOnlineResult(" + JSONObject.quote("") + ",false," + JSONObject.quote(msg) + ")");
+}
+}
+
+private String stripHtml(String s) {
+if (s == null) return "";
+return s.replaceAll("<[^>]+>", " ").replace("&amp;", "&").replace("&quot;", "\"").replace("&#x27;", "'").replaceAll("\\s+", " ").trim();
+}
+
+private void webSearchInternal(String query) {
+try {
+JSONArray results = new JSONArray();
+String q = query == null ? "" : query.trim();
+if (q.isEmpty()) {
+pushJS("window.onSearchResult('[]', true)");
+return;
+}
+boolean cyr = q.matches(".*[а-яА-ЯёЁ].*");
+try {
+String wiki = (cyr ? "https://ru.wikipedia.org/w/api.php?action=query&list=search&format=json&utf8=1&srlimit=3&srsearch="
+: "https://en.wikipedia.org/w/api.php?action=query&list=search&format=json&utf8=1&srlimit=3&srsearch=")
++ URLEncoder.encode(q, "UTF-8");
+String wBody = getText(wiki);
+JSONObject wo = new JSONObject(wBody);
+JSONArray sarr = wo.optJSONObject("query") != null ? wo.getJSONObject("query").optJSONArray("search") : null;
+if (sarr != null) {
+for (int i = 0; i < sarr.length(); i++) {
+JSONObject it = sarr.getJSONObject(i);
+JSONObject o = new JSONObject();
+o.put("title", stripHtml(it.optString("title")));
+o.put("snippet", stripHtml(it.optString("snippet")));
+o.put("url", (cyr ? "https://ru.wikipedia.org/wiki/" : "https://en.wikipedia.org/wiki/")
++ URLEncoder.encode(it.optString("title").replace(' ', '_'), "UTF-8"));
+results.put(o);
+}
+}
+} catch (Exception ignored) {}
+
+try {
+String ddg = getText("https://html.duckduckgo.com/html/?q=" + URLEncoder.encode(q, "UTF-8"));
+Pattern pLink = Pattern.compile("class=\"result__a\"[^>]*href=\"([^\"]+)\"[^>]*>(.*?)</a>", Pattern.DOTALL);
+Pattern pSnip = Pattern.compile("class=\"result__snippet\"[^>]*>(.*?)</a>", Pattern.DOTALL);
+Matcher mL = pLink.matcher(ddg);
+Matcher mS = pSnip.matcher(ddg);
+int count = 0;
+while (mL.find() && count < 4) {
+String url = mL.group(1);
+String title = stripHtml(mL.group(2));
+String snip = mS.find() ? stripHtml(mS.group(1)) : "";
+if (url.startsWith("//duckduckgo.com/l/?uddg=")) {
+try {
+String enc = url.substring(url.indexOf("uddg=") + 5);
+int amp = enc.indexOf('&');
+if (amp >= 0) enc = enc.substring(0, amp);
+url = URLDecoder.decode(enc, "UTF-8");
+} catch (Exception ignored) {}
+}
+JSONObject o = new JSONObject();
+o.put("title", title);
+o.put("snippet", snip);
+o.put("url", url);
+results.put(o);
+count++;
+}
+} catch (Exception ignored) {}
+
+pushJS("window.onSearchResult(" + JSONObject.quote(results.toString()) + ", true)");
+} catch (Exception e) {
+pushJS("window.onSearchResult('[]', false)");
 }
 }
 
@@ -653,43 +688,59 @@ pushJS("window.onPhotoClass(" + JSONObject.quote(names[best]) + "," + conf + ")"
 } catch (Exception e) { pushJS("window.onPhotoClass('Ошибка распознавания',0)"); }
 }
 
-private void speakInternal(String text) {
+private Voice findBestVoice(Set<Voice> vs, String lang, boolean femalePreferred) {
+if (vs == null) return null;
+Voice best = null;
+int bestScore = -1;
+for (Voice v : vs) {
+if (v.getLocale() == null) continue;
+if (!v.getLocale().getLanguage().equals(lang)) continue;
+String n = v.getName().toLowerCase(Locale.ROOT);
+int score = 0;
+if (!v.isNetworkConnectionRequired()) score += 20;
+if (n.contains("female") || n.contains("ruf") || n.contains("sfl") || n.contains("sfg")
+|| n.contains("irina") || n.contains("milena") || n.contains("alena")
+|| n.contains("amy") || n.contains("samantha") || n.contains("lessac")) score += 15;
+if (femalePreferred && (n.contains("male") && !n.contains("female"))) score -= 10;
+if (v.getQuality() >= Voice.QUALITY_HIGH) score += 10;
+if (v.getQuality() >= Voice.QUALITY_VERY_HIGH) score += 10;
+if (v.getLatency() <= Voice.LATENCY_LOW) score += 5;
+if (score > bestScore) { bestScore = score; best = v; }
+}
+return best;
+}
+
+private void speakInternal(String text, String forcedVoiceName) {
 if (tts == null || !ttsReady || text == null || text.trim().isEmpty()) return;
 boolean cyr = false;
 for (char ch : text.toCharArray()) {
 if (ch >= 0x0400 && ch <= 0x04FF) { cyr = true; break; }
 }
+String lang = cyr ? "ru" : "en";
 Locale loc = cyr ? new Locale("ru", "RU") : Locale.US;
 try {
 tts.setLanguage(loc);
 Set<Voice> vs = tts.getVoices();
-String saved = prefs != null ? prefs.getString("tts_voice", "") : "";
+String targetName = forcedVoiceName;
+if (targetName == null || targetName.isEmpty()) {
+targetName = prefs != null ? prefs.getString("voice_" + lang + "1", "") : "";
+}
 boolean applied = false;
-if (!saved.isEmpty() && vs != null) {
+if (targetName != null && !targetName.isEmpty() && vs != null) {
 for (Voice v : vs) {
-if (v.getName().equals(saved)) { tts.setVoice(v); applied = true; break; }
+if (v.getName().equals(targetName)) {
+tts.setVoice(v);
+applied = true;
+break;
 }
 }
-if (!applied && vs != null) {
-Voice best = null;
-int bestScore = -1;
-for (Voice v : vs) {
-if (v.getLocale() == null) continue;
-if (!v.getLocale().getLanguage().equals(loc.getLanguage())) continue;
-if (v.isNetworkConnectionRequired()) continue;
-String n = v.getName().toLowerCase(Locale.ROOT);
-int score = 0;
-if (n.contains("female") || n.contains("ruf") || n.contains("sfl")
-|| n.contains("sfg") || n.contains("irina") || n.contains("milena")
-|| n.contains("alena") || n.contains("katya")) score += 10;
-if (v.getQuality() >= Voice.QUALITY_HIGH) score += 5;
-if (v.getLatency() <= Voice.LATENCY_LOW) score += 3;
-if (score > bestScore) { bestScore = score; best = v; }
 }
+if (!applied) {
+Voice best = findBestVoice(vs, lang, true);
 if (best != null) tts.setVoice(best);
 }
 } catch (Exception ignored) {}
-tts.setPitch(1.08f);
+tts.setPitch(1.03f);
 tts.setSpeechRate(0.96f);
 tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "aura");
 }
@@ -978,8 +1029,8 @@ protected void onDestroy() {
 stopVoiceInternal();
 if (tts != null) tts.shutdown();
 if (tflite != null) tflite.close();
-if (serverSocket != null) { try { serverSocket.close(); } catch (Exception ignored) {} }
 if (web != null) web.destroy();
 super.onDestroy();
 }
 }
+
