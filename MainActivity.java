@@ -1,8 +1,15 @@
+Рекомендуем приложение Gmail
+Надежно, быстро и удобно
+Открыть
+(без темы)
+A
+Artem Ahmetov
+кому: я
+4 часа назадПодробнее...
 package com.aura.ai;
 
 import android.Manifest;
 import android.app.Activity;
-import android.app.ActivityManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -381,7 +388,38 @@ startActivityForResult(i, REQ_PICK);
 @JavascriptInterface public String vaultSearch(String q) { return vaultSearchInternal(q); }
 @JavascriptInterface public void vaultClear() { vaultClearInternal(); }
 @JavascriptInterface public void clearAll() { runOnUiThread(() -> clearAllInternal()); }
-@JavascriptInterface public String deviceInfo() { return deviceInfoInternal(); }
+
+@JavascriptInterface
+public String appVersion() {
+try {
+return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+} catch (Exception e) { return "1.0"; }
+}
+
+@JavascriptInterface
+public String listVoices() {
+if (tts == null || !ttsReady) return "[]";
+JSONArray arr = new JSONArray();
+try {
+Set<Voice> vs = tts.getVoices();
+if (vs != null) for (Voice v : vs) {
+if (v.getLocale() == null) continue;
+String lang = v.getLocale().getLanguage();
+if (!"ru".equals(lang) && !"en".equals(lang)) continue;
+JSONObject o = new JSONObject();
+o.put("name", v.getName());
+o.put("locale", v.getLocale().toString());
+o.put("network", v.isNetworkConnectionRequired());
+arr.put(o);
+}
+} catch (Exception ignored) {}
+return arr.toString();
+}
+
+@JavascriptInterface
+public void setVoice(String name) {
+if (prefs != null) prefs.edit().putString("tts_voice", name).apply();
+}
 }
 
 private void downloadModelInternal() {
@@ -476,6 +514,24 @@ if (code >= 400) throw new IOException("HTTP " + code);
 return body;
 }
 
+private String postKeyless(String json) throws Exception {
+HttpURLConnection c = (HttpURLConnection) new URL("https://keylessai.thryx.workers.dev/v1/chat/completions").openConnection();
+c.setRequestMethod("POST");
+c.setDoOutput(true);
+c.setConnectTimeout(30000);
+c.setReadTimeout(90000);
+c.setRequestProperty("Content-Type", "application/json");
+c.setRequestProperty("User-Agent", "Mozilla/5.0");
+byte[] data = json.getBytes(StandardCharsets.UTF_8);
+c.setFixedLengthStreamingMode(data.length);
+try (OutputStream os = c.getOutputStream()) { os.write(data); }
+int code = c.getResponseCode();
+InputStream is = code >= 400 ? c.getErrorStream() : c.getInputStream();
+String body = readStream(is, 4 * 1024 * 1024);
+if (code >= 400) throw new IOException("Keyless HTTP " + code);
+return body;
+}
+
 private String readStream(InputStream is, int max) throws IOException {
 if (is == null) return "";
 ByteArrayOutputStream b = new ByteArrayOutputStream();
@@ -529,15 +585,27 @@ JSONObject body = new JSONObject();
 body.put("model", "openai");
 body.put("messages", msgs);
 body.put("referrer", "aura-ai");
-String resp;
+String resp = null;
+String lastErr = "";
 try {
 resp = postJson("https://text.pollinations.ai/openai?referrer=aura-ai", body.toString());
-} catch (Exception postErr) {
-if (hasImage) throw postErr;
+} catch (Exception e1) {
+lastErr = e1.getMessage() == null ? e1.toString() : e1.getMessage();
+if (!hasImage) {
+try { resp = postKeyless(body.toString()); }
+catch (Exception e2) { lastErr += "; Keyless: " + (e2.getMessage() == null ? e2.toString() : e2.getMessage()); }
+}
+}
+if (resp == null && !hasImage) {
+try {
 String prompt = lastUserText(msgs);
 if (prompt.length() > 1500) prompt = prompt.substring(0, 1500);
 resp = getText("https://text.pollinations.ai/" + URLEncoder.encode(prompt, "UTF-8") + "?referrer=aura-ai");
+} catch (Exception e3) {
+lastErr += "; GET: " + (e3.getMessage() == null ? e3.toString() : e3.getMessage());
 }
+}
+if (resp == null) throw new IOException(lastErr.isEmpty() ? "Нет доступных онлайн-каналов" : lastErr);
 String text = extractText(resp);
 if (text == null || text.trim().isEmpty()) throw new IOException("Пустой ответ");
 pushJS("window.onOnlineResult(" + JSONObject.quote(text) + ",true," + JSONObject.quote("") + ")");
@@ -603,22 +671,34 @@ Locale loc = cyr ? new Locale("ru", "RU") : Locale.US;
 try {
 tts.setLanguage(loc);
 Set<Voice> vs = tts.getVoices();
-if (vs != null) {
+String saved = prefs != null ? prefs.getString("tts_voice", "") : "";
+boolean applied = false;
+if (!saved.isEmpty() && vs != null) {
+for (Voice v : vs) {
+if (v.getName().equals(saved)) { tts.setVoice(v); applied = true; break; }
+}
+}
+if (!applied && vs != null) {
 Voice best = null;
+int bestScore = -1;
 for (Voice v : vs) {
 if (v.getLocale() == null) continue;
 if (!v.getLocale().getLanguage().equals(loc.getLanguage())) continue;
 if (v.isNetworkConnectionRequired()) continue;
 String n = v.getName().toLowerCase(Locale.ROOT);
+int score = 0;
 if (n.contains("female") || n.contains("ruf") || n.contains("sfl")
-|| n.contains("sfg") || n.contains("amy") || n.contains("irina")
-|| n.contains("milena") || n.contains("voice")) { best = v; break; }
+|| n.contains("sfg") || n.contains("irina") || n.contains("milena")
+|| n.contains("alena") || n.contains("katya")) score += 10;
+if (v.getQuality() >= Voice.QUALITY_HIGH) score += 5;
+if (v.getLatency() <= Voice.LATENCY_LOW) score += 3;
+if (score > bestScore) { bestScore = score; best = v; }
 }
 if (best != null) tts.setVoice(best);
 }
 } catch (Exception ignored) {}
-tts.setPitch(1.12f);
-tts.setSpeechRate(0.98f);
+tts.setPitch(1.08f);
+tts.setSpeechRate(0.96f);
 tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "aura");
 }
 
@@ -890,18 +970,6 @@ vaultClearInternal();
 if (prefs != null) prefs.edit().clear().apply();
 try { web.clearCache(true); web.clearHistory(); WebStorage.getInstance().deleteAllData(); } catch (Exception ignored) {}
 pushJS("if(window.onCleared)window.onCleared()");
-}
-
-private String deviceInfoInternal() {
-try {
-ActivityManager am = (ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
-int memClass = am != null ? am.getMemoryClass() : 0;
-JSONObject o = new JSONObject();
-o.put("model", Build.MODEL);
-o.put("android", Build.VERSION.RELEASE);
-o.put("ramMb", memClass);
-return o.toString();
-} catch (Exception e) { return "{}"; }
 }
 
 @Override
