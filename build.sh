@@ -13,7 +13,7 @@ curl -fL --retry 6 --retry-delay 3 --retry-all-errors -A "Mozilla/5.0" \
 -o model.tflite "https://github.com/${OWNER}/my-ai-app/raw/main/model.tflite"
 fi
 
-# Auto-fix MainActivity.java (ACTION_TTS_SETTINGS + braces in openTtsSettings)
+# 1) Auto-fix MainActivity.java
 python3 - << 'PYEOF'
 import re
 p = 'MainActivity.java'
@@ -34,9 +34,35 @@ catch (Exception ignored) {}
 
 private void downloadModelInternal() {'''
 s, n = pat.subn(rep, s)
-print('openTtsSettings replacements:', n)
-print('braces balance:', s.count('{') - s.count('}'))
+s = s.replace('setReadTimeout(90000)', 'setReadTimeout(15000)')
+s = s.replace('setConnectTimeout(30000)', 'setConnectTimeout(6000)')
+print('MainActivity patches:', n, 'braces:', s.count('{') - s.count('}'))
 open(p, 'w', encoding='utf-8').write(s)
+PYEOF
+
+# 2) Auto-fix index.html (Wllama pathConfig + search fallback)
+python3 - << 'PYEOF'
+import re
+p = 'index.html'
+s = open(p, encoding='utf-8').read()
+
+s = re.sub(
+r"new Wllama\(\s*\{.*?\}\s*\)",
+"new Wllama({ default: './wllama/wllama.wasm' })",
+s, flags=re.DOTALL
+)
+
+s = s.replace(
+"let rag = getRag(text), src = '', finalText = '';",
+"let rag = getRag(text), src = '', finalText = '', searchSnippets = '';"
+)
+s = s.replace("let searchSnippets = '';", "")
+s = s.replace(
+"} else finalText = 'Ошибка: ' + (e.message || e);",
+"} else if (searchSnippets) { finalText = 'Результаты поиска:\\n' + searchSnippets; src = 'Поиск'; } else { finalText = 'Ошибка: ' + (e.message || e); }"
+)
+open(p, 'w', encoding='utf-8').write(s)
+print('index.html patched, Wllama default:', "default: './wllama/wllama.wasm'" in s)
 PYEOF
 
 cp model.tflite app/src/main/assets/model.tflite
@@ -59,7 +85,7 @@ fi
 fi
 fi
 
-# Wllama
+# Wllama + wasm copy
 mkdir -p /tmp/wll
 cd /tmp/wll
 npm pack @wllama/wllama
@@ -70,6 +96,10 @@ if [ -d /tmp/wll/package/esm ]; then
 cp -r /tmp/wll/package/esm app/src/main/assets/wllama/esm
 else
 cp -r /tmp/wll/package/dist app/src/main/assets/wllama/esm
+fi
+WASM=$(find /tmp/wll/package -name "wllama.wasm" | head -n 1)
+if [ -n "$WASM" ]; then
+cp "$WASM" app/src/main/assets/wllama/wllama.wasm
 fi
 
 # Icons
@@ -133,8 +163,9 @@ android:pathData="M76,26 Q77,33 84,34 Q77,35 76,42 Q75,35 68,34 Q75,33 76,26 Z"/
 </vector>
 EOF
 
+ls -la app/src/main/assets/wllama || true
+ls -la app/src/main/assets/wllama/esm || true
 wc -l MainActivity.java index.html build.sh
-ls -la app/src/main/assets/vosk-ru || true
 
 set +e
 gradle :app:assembleDebug > /tmp/build.log 2>&1
