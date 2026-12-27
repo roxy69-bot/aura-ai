@@ -1,3 +1,11 @@
+Рекомендуем приложение Gmail
+Надежно, быстро и удобно
+Открыть
+(без темы)
+A
+Artem Ahmetov
+кому: я
+4 часа назадПодробнее...
 <!DOCTYPE html>
 <html lang="ru" data-theme="dark">
 <head>
@@ -69,7 +77,7 @@ body.kb-open nav{display:none}
 .seg{display:flex;background:var(--input);border-radius:14px;padding:3px;gap:3px}
 .seg button{flex:1;border:none;background:none;color:var(--muted);padding:8px 6px;border-radius:11px;font-size:13px;font-weight:600;cursor:pointer}
 .seg button.on{background:var(--soft);color:var(--accent);border:1px solid var(--border2)}
-input[type=text],input[type=number],textarea.set{width:100%;background:var(--input);border:1px solid var(--border);color:var(--text);border-radius:12px;padding:10px 12px;font-size:15px;outline:none;font-family:inherit}
+input[type=text],input[type=number],textarea.set,select{width:100%;background:var(--input);border:1px solid var(--border);color:var(--text);border-radius:12px;padding:10px 12px;font-size:15px;outline:none;font-family:inherit}
 textarea.set{resize:vertical;min-height:70px}
 label.lbl{display:block;font-size:12px;color:var(--muted);margin:10px 0 4px}
 .progress{height:8px;border-radius:999px;background:var(--input);overflow:hidden;margin-top:8px}
@@ -101,7 +109,7 @@ label.lbl{display:block;font-size:12px;color:var(--muted);margin:10px 0 4px}
 <div class="voice-status" id="voice-status"></div>
 <div class="composer">
 <button class="icon-btn" id="btn-mic">🎙️</button>
-<textarea id="inp" rows="1" placeholder="Спроси Aura..."></textarea>
+<textarea id="inp" rows="1" placeholder="Придумай историю..."></textarea>
 <button class="icon-btn" id="btn-photo">📷</button>
 <button class="icon-btn send" id="btn-send">➤</button>
 </div>
@@ -128,7 +136,7 @@ label.lbl{display:block;font-size:12px;color:var(--muted);margin:10px 0 4px}
 <button data-v="offline">Офлайн</button>
 <button data-v="online">Онлайн</button>
 </div>
-<div class="hint">Авто: обычные вопросы — локально, сложные — онлайн без ключей (Pollinations).</div>
+<div class="hint">Авто: обычные истории — локально, длинные и сложные — онлайн без ключей.</div>
 </div>
 
 <div class="card">
@@ -148,9 +156,11 @@ label.lbl{display:block;font-size:12px;color:var(--muted);margin:10px 0 4px}
 <div class="card">
 <div style="font-weight:700">Голос Aura</div>
 <div class="row">
-<span>Озвучивать ответы (женский локальный голос)</span>
+<span>Озвучивать ответы (женский голос)</span>
 <input type="checkbox" id="chk-speak" style="width:22px;height:22px">
 </div>
+<label class="lbl">Голос</label>
+<select id="voice-select"><option value="">Авто (женский)</option></select>
 <div class="hint">Распознавание — офлайн Vosk (ru), озвучка — локальный системный голос.</div>
 </div>
 
@@ -177,12 +187,11 @@ label.lbl{display:block;font-size:12px;color:var(--muted);margin:10px 0 4px}
 <div class="small">
 • Внешние запросы WebView заблокированы.<br>
 • Отладка WebView отключена, бэкап выключен.<br>
-• Ключи API не используются.<br>
 • Vault шифруется AES-256.<br>
-• Онлайн отправляет запрос в Pollinations, офлайн — никуда.
+• Онлайн отправляет запрос во внешний сервис, офлайн — никуда.
 </div>
 <button class="btn danger" style="margin-top:12px" id="btn-clear-all">Удалить все данные приложения</button>
-<div class="small" id="device-info" style="margin-top:10px"></div>
+<div class="small" id="app-info" style="margin-top:10px"></div>
 </div>
 </div>
 </section>
@@ -212,7 +221,7 @@ window.visualViewport.addEventListener('scroll', syncViewport);
 }
 document.addEventListener('focusin', e => {
 const t = e.target;
-if (t && (t.tagName === 'TEXTAREA' || t.tagName === 'INPUT')) {
+if (t && (t.tagName === 'TEXTAREA' || t.tagName === 'INPUT' || t.tagName === 'SELECT')) {
 document.body.classList.add('kb-open');
 syncViewport(); setTimeout(syncViewport, 150); setTimeout(syncViewport, 350);
 if (t.id === 'inp') setTimeout(scrollChat, 180);
@@ -221,7 +230,7 @@ if (t.id === 'inp') setTimeout(scrollChat, 180);
 document.addEventListener('focusout', () => {
 setTimeout(() => {
 const a = document.activeElement;
-if (!a || (a.tagName !== 'TEXTAREA' && a.tagName !== 'INPUT')) {
+if (!a || (a.tagName !== 'TEXTAREA' && a.tagName !== 'INPUT' && a.tagName !== 'SELECT')) {
 document.body.classList.remove('kb-open');
 syncViewport();
 }
@@ -250,7 +259,7 @@ $('model-status').textContent = offlineReady ? 'Модель загружена 
 : (offlineLoading ? 'Загрузка в память...'
 : (exists ? 'Файл на диске есть. Нажмите «Загрузить в память».' : 'Файл не скачан (~400 МБ).'));
 let txt = mode === 'offline' ? (offlineReady ? 'Офлайн · 0.5B' : 'Офлайн · нет модели')
-: mode === 'online' ? 'Онлайн · Pollinations'
+: mode === 'online' ? 'Онлайн'
 : (offlineReady ? 'Авто · 0.5B' : 'Авто');
 $('status-pill').textContent = txt;
 }
@@ -281,7 +290,7 @@ function renderChat(){
 const list = $('chat-list');
 list.innerHTML = '';
 if (!messages.length) {
-list.innerHTML = '<div class="msg ai">Привет! Я Aura AI. Общаюсь офлайн и онлайн без ключей, распознаю фото прямо в чате (📷), запоминаю важное в Vault и озвучиваю ответы.<div class="meta"><span>✦ Aura</span></div></div>';
+list.innerHTML = '<div class="msg ai">Привет! Я Aura AI — писательница и рассказчица. Могу придумать вымышленную историю, описать фото, запомнить важное в Vault и озвучить ответ.<div class="meta"><span>✦ Aura</span></div></div>';
 return;
 }
 for (const m of messages) {
@@ -306,7 +315,7 @@ function saveChat(){ if (messages.length > 30) messages = messages.slice(-30); l
 function addMsg(role, text, extra={}){ messages.push({ role, text, ...extra }); saveChat(); renderChat(); }
 function isComplex(text){
 if (text.length > 220) return true;
-return /реши|докажи|проанализ|код|сравни|почему|объясни|логик|математ|вычисл|переведи|эссе|статья|план|стратег|code|explain|solve|analyze|compare|why|math|debug|function|class|script|logic/i.test(text);
+return /реши|докажи|проанализ|код|сравни|почему|объясни|логик|математ|вычисл|переведи|эссе|статья|план|стратег|истори|рассказ|сказк|сюжет|персонаж|code|explain|solve|analyze|compare|why|math|debug|function|class|script|logic|story/i.test(text);
 }
 
 function callOnline(msgs){
@@ -349,7 +358,7 @@ try { await wllama.exit(); } catch(e){}
 wllama = null; offlineReady = false; updateStatus();
 }
 function buildQwenPrompt(userText, rag){
-let sys = 'Ты Aura AI — умный и лаконичный помощник. Отвечай на языке пользователя.';
+let sys = 'Ты Aura AI — талантливая писательница и рассказчица. Твоя специализация — создание увлекательных вымышленных историй на русском и английском языках. Пиши ярко, образно, с живыми диалогами и неожиданными поворотами. Никогда не называй себя другим именем.';
 if (rag) sys += '\n\nФрагменты из Aura Vault:\n' + rag;
 const hist = messages.slice(-4).map(m => `<|im_start|>${m.role==='ai'?'assistant':'user'}\n${m.text}<|im_end|>`).join('\n');
 return `<|im_start|>system\n${sys}<|im_end|>\n` + hist + `\n<|im_start|>user\n${userText}<|im_end|>\n<|im_start|>assistant\n`;
@@ -359,7 +368,7 @@ if (!offlineReady) throw new Error('Офлайн-модель не загруж�
 const prompt = buildQwenPrompt(userText, rag);
 let full = '';
 await wllama.createCompletion(prompt, {
-nPredict: 256, sampling: { temp: 0.7, top_k: 40, top_p: 0.95 },
+nPredict: 384, sampling: { temp: 0.8, top_k: 40, top_p: 0.95 },
 onNewToken: (token) => { full += token; onStream(full); }
 });
 return full.trim();
@@ -399,7 +408,7 @@ try {
 const useOnline = (mode === 'online') || (mode === 'auto' && (img || !offlineReady || isComplex(text)));
 if (useOnline) {
 src = 'Онлайн';
-const sys = 'Ты Aura AI — умный, дружелюбный и точный помощник. Отвечай на языке пользователя.';
+const sys = 'Ты Aura AI — талантливая писательница и рассказчица. Твоя специализация — создание увлекательных вымышленных историй на русском и английском языках. Пиши ярко, образно, с живыми диалогами и неожиданными поворотами. Отвечай на языке пользователя и всегда представляйся только как Aura AI.';
 const hist = messages.slice(-6).map(m => ({ role: m.role === 'ai' ? 'assistant' : 'user', content: m.text }));
 let userContent;
 if (img && cls) userContent = [{ type:'text', text:(text||'Что на фото?')+' (локальный классификатор: '+cls+')' }, { type:'image_url', image_url:{ url: img } }];
@@ -444,7 +453,6 @@ if (!status) { $('voice-status').textContent = ''; return; }
 if (status.startsWith('error')) { $('voice-status').textContent = status; listening = false; $('btn-mic').classList.remove('listening'); return; }
 if (status === 'loading') $('voice-status').textContent = 'Загрузка распознавания речи...';
 else if (status === 'listening') { $('voice-status').textContent = 'Слушаю...'; listening = true; $('btn-mic').classList.add('listening'); }
-else if (status === 'error') { $('voice-status').textContent = 'Ошибка микрофона'; listening = false; $('btn-mic').classList.remove('listening'); }
 };
 window.onSpeech = (text, fin) => {
 if (text) { $('inp').value = text; $('inp').style.height='auto'; $('inp').style.height=Math.min($('inp').scrollHeight,96)+'px'; }
@@ -467,6 +475,23 @@ $('btn-delete-model').onclick = () => { if (!confirm('Удалить файл м
 
 const speakChk = $('chk-speak'); speakChk.checked = autoSpeak;
 speakChk.onchange = () => { autoSpeak = speakChk.checked; localStorage.setItem('aura_speak', autoSpeak ? '1' : '0'); };
+
+function loadVoices(){
+try {
+const arr = JSON.parse(Aura.listVoices() || '[]');
+const sel = $('voice-select');
+sel.innerHTML = '<option value="">Авто (женский)</option>';
+arr.forEach(v => {
+if (v.network) return;
+const opt = document.createElement('option');
+opt.value = v.name;
+opt.textContent = v.name + ' (' + v.locale + ')';
+sel.appendChild(opt);
+});
+sel.onchange = () => Aura.setVoice(sel.value);
+} catch(e){}
+}
+setTimeout(loadVoices, 1200);
 
 $('vault-limit').value = Aura.getVaultLimitMb();
 $('btn-vault-limit').onclick = () => { const v=Math.max(512,Math.min(5120,parseInt($('vault-limit').value||'2048',10))); Aura.setVaultLimitMb(v); $('vault-limit').value=v; alert('Лимит Vault: '+v+' МБ'); };
@@ -513,7 +538,7 @@ if (!confirm('Удалить ВСЕ данные: историю, Vault, кэш 
 messages=[]; localStorage.removeItem('aura_chat'); renderChat(); Aura.clearAll();
 };
 window.onCleared = () => { messages=[]; renderChat(); renderVaultList(); updateStatus(); };
-try { const info=JSON.parse(Aura.deviceInfo()||'{}'); $('device-info').textContent=`Устройство: ${info.model||'—'} · Android ${info.android||'—'} · RAM heap ~${info.ramMb||'?'} МБ`; } catch(e){}
+try { $('app-info').textContent = 'Aura AI · версия ' + Aura.appVersion(); } catch(e){}
 updateStatus(); renderVaultList();
 </script>
 </body>
