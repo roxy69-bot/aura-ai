@@ -375,10 +375,11 @@ runOnUiThread(() -> speakInternal(text, voiceName));
 @JavascriptInterface
 public void openTtsSettings() {
 runOnUiThread(() -> {
-try { startActivity(new Intent(Settings.ACTION_TTS_SETTINGS)); }
-catch (Exception ignored) {}
-});
+try { startActivity(new Intent("com.android.settings.TTS_SETTINGS")); }
+catch (Exception e1) {
+try { startActivity(new Intent(Settings.ACTION_SETTINGS)); } catch (Exception ignored) {}
 }
+});
 }
 
 private void downloadModelInternal() {
