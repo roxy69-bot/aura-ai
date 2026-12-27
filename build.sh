@@ -13,6 +13,32 @@ curl -fL --retry 6 --retry-delay 3 --retry-all-errors -A "Mozilla/5.0" \
 -o model.tflite "https://github.com/${OWNER}/my-ai-app/raw/main/model.tflite"
 fi
 
+# Auto-fix MainActivity.java (ACTION_TTS_SETTINGS + braces in openTtsSettings)
+python3 - << 'PYEOF'
+import re
+p = 'MainActivity.java'
+s = open(p, encoding='utf-8').read()
+
+s = re.sub(r'(?:android\.provider\.)?Settings\.ACTION_TTS_SETTINGS', '"com.android.settings.TTS_SETTINGS"', s)
+s = re.sub(r'\bACTION_TTS_SETTINGS\b', '"com.android.settings.TTS_SETTINGS"', s)
+
+pat = re.compile(r'(@JavascriptInterface\s*)?public void openTtsSettings\(\).*?private void downloadModelInternal\(\)\s*\{', re.DOTALL)
+rep = '''@JavascriptInterface
+public void openTtsSettings() {
+runOnUiThread(() -> {
+try { startActivity(new Intent("com.android.settings.TTS_SETTINGS")); }
+catch (Exception ignored) {}
+});
+}
+}
+
+private void downloadModelInternal() {'''
+s, n = pat.subn(rep, s)
+print('openTtsSettings replacements:', n)
+print('braces balance:', s.count('{') - s.count('}'))
+open(p, 'w', encoding='utf-8').write(s)
+PYEOF
+
 cp model.tflite app/src/main/assets/model.tflite
 cp MainActivity.java app/src/main/java/com/aura/ai/MainActivity.java
 cp index.html app/src/main/assets/index.html
