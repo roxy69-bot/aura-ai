@@ -5,12 +5,8 @@ mkdir -p app/src/main/java/com/aura/ai app/src/main/assets
 mkdir -p app/src/main/res/drawable app/src/main/res/mipmap-anydpi app/src/main/res/mipmap-anydpi-v26
 
 OWNER="${GITHUB_REPOSITORY_OWNER:-roxy69-bot}"
-
-if [ ! -f model.tflite ]; then
-curl -fL --retry 6 --retry-delay 3 --retry-all-errors -A "Mozilla/5.0" \
--o model.tflite "https://raw.githubusercontent.com/${OWNER}/my-ai-app/main/model.tflite" || \
-curl -fL --retry 6 --retry-delay 3 --retry-all-errors -A "Mozilla/5.0" \
--o model.tflite "https://github.com/${OWNER}/my-ai-app/raw/main/model.tflite"
+if [ -f app/src/main/assets/wllama/esm/wasm/wllama.wasm ]; then
+cp app/src/main/assets/wllama/esm/wasm/wllama.wasm app/src/main/assets/wllama/wllama.wasm
 fi
 
 # 1) Auto-fix MainActivity.java
